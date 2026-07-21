@@ -173,46 +173,45 @@ public sealed class ThumbnailPathToImageConverter : IValueConverter
             {
                 if (File.Exists(path))
                 {
-                    // 防御性检查：超大 GIF（动图）拒绝加载，避免在 GridView 中
-                    // 同时解码多个大 GIF 触发 OOM 与 STATUS_STOWED_EXCEPTION 闪退
                     var isGif = path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
-                    if (isGif)
+                    // 默认允许动画（背景预览等场景）。传递 "static" 时使用静态图（列表卡片）。
+                    var forceStatic = parameter is string p
+                        && string.Equals(p, "static", StringComparison.OrdinalIgnoreCase);
+
+                    // 静态模式：优先使用导入时自动保存的静态 JPEG 首帧
+                    if (isGif && forceStatic)
                     {
-                        try
+                        var staticJpg = Path.Combine(
+                            Path.GetDirectoryName(path)!,
+                            Path.GetFileNameWithoutExtension(path) + ".jpg");
+                        if (File.Exists(staticJpg))
                         {
-                            var fi = new FileInfo(path);
-                            if (fi.Length > AppConstants.GifDisplayMaxSize)
-                            {
-                                // 超大 GIF：返回空 BitmapImage（占位），不抛异常
-                                return new BitmapImage();
-                            }
-                        }
-                        catch
-                        {
-                            // 文件信息读取失败时继续尝试加载
+                            path = staticJpg;
+                            isGif = false;
                         }
                     }
 
-                    var bitmap = new BitmapImage
-                    {
-                        // 双重保险：同时设置 IgnoreImageCache 防止异步加载时命中缓存
-                        CreateOptions = BitmapCreateOptions.IgnoreImageCache
-                    };
-
-                    // 性能优化：限制解码宽度，避免大图（尤其是 GIF 动图）占满内存
-                    // - JPEG/PNG：原本就 200×112，设置无副作用
-                    // - GIF 动图：限制每帧解码尺寸，动画照常播放，内存占用显著降低
                     int decodeWidth = DefaultDecodePixelWidth;
+
                     if (parameter is string paramStr
                         && int.TryParse(paramStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var customWidth)
                         && customWidth > 0)
                     {
                         decodeWidth = customWidth;
                     }
-                    bitmap.DecodePixelWidth = decodeWidth;
 
-                    // 关键：通过文件流加载，绕过 URI 缓存层
-                    // 对于 GIF 文件，BitmapImage 会自动检测并启用动画播放
+                    var bitmap = new BitmapImage
+                    {
+                        CreateOptions = BitmapCreateOptions.IgnoreImageCache,
+                        DecodePixelWidth = decodeWidth
+                    };
+
+                    // 静态模式下，对没有 JPEG 伴生文件的旧 GIF 禁用动画
+                    if (isGif && forceStatic)
+                    {
+                        bitmap.AutoPlay = false;
+                    }
+
                     using var fileStream = File.OpenRead(path);
                     using var randomStream = fileStream.AsRandomAccessStream();
                     bitmap.SetSource(randomStream);

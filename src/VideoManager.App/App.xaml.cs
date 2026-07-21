@@ -68,13 +68,13 @@ public partial class App : Application
     {
         try
         {
-            // 启动 Host 后台服务（文件扫描器、监听器等）
-            await _host.StartAsync();
-
-            // 初始化数据库：创建表与 FTS5 全文索引（必须在打开主窗口前完成，
-            // 否则首次查询会抛 SqliteException: no such table）
+            // 初始化数据库：创建表与 FTS5 全文索引（必须先于 Host 启动，
+            // 否则 WatcherService 等后台服务可能在写入时报 SqliteException: no such table）
             var dbInit = Services.GetRequiredService<DatabaseInitializer>();
             await dbInit.InitializeAsync();
+
+            // 启动 Host 后台服务（文件扫描器、监听器等）
+            await _host.StartAsync();
 
             // 应用持久化的主题（在窗口创建前以避免闪烁）
             try

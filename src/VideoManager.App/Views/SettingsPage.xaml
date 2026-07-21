@@ -6,7 +6,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:VideoManager.App.ViewModels"
     xmlns:conv="using:VideoManager.App.Converters"
-    xmlns:enums="using:VideoManager.Core.Models.Enums"
     mc:Ignorable="d"
     Background="{StaticResource PageBackground}">
 
@@ -15,44 +14,48 @@
         <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
     </Page.Resources>
 
-    <ScrollViewer Padding="24,16"
-                  VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Auto">
-        <StackPanel Spacing="16" HorizontalAlignment="Stretch" MinWidth="400">
+    <ScrollViewer Padding="24" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <StackPanel Spacing="20" HorizontalAlignment="Stretch" MinWidth="400">
 
-            <!-- 页面标题 -->
-            <TextBlock Text="设置"
-                       FontSize="28"
-                       FontWeight="SemiBold"
-                       Style="{StaticResource CardTitleStyle}"/>
+            <!-- Page Header -->
+            <StackPanel Margin="0,4,0,8">
+                <TextBlock Text="设置" FontSize="28" FontWeight="SemiBold"
+                           Foreground="{StaticResource OnSurfaceBrush}" />
+                <TextBlock Text="管理应用偏好设置与配置"
+                           FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                           Margin="0,4,0,0" />
+            </StackPanel>
 
-            <!-- 外观卡片 -->
+            <!-- Appearance -->
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="外观" Style="{StaticResource CardTitleStyle}"/>
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="外观" Style="{StaticResource CardTitleStyle}" />
+                        <TextBlock Text="自定义应用的视觉样式"
+                                   Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                             <TextBlock Text="窗口模糊效果"
                                        FontWeight="SemiBold"
                                        Style="{StaticResource CardTitleStyle}"
-                                       FontSize="14"/>
-                            <TextBlock Text="启用半透明亚克力背景效果"
-                                       Style="{StaticResource SecondaryTextStyle}"
-                                       TextWrapping="Wrap"/>
+                                       FontSize="14" />
+                            <TextBlock Text="启用半透明亚克力窗口背景效果"
+                                       Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1"
-                                      IsOn="{x:Bind ViewModel.IsBlurEnabled, Mode=TwoWay}"
-                                      MinWidth="0"/>
+                                       IsOn="{x:Bind ViewModel.IsBlurEnabled, Mode=TwoWay}"
+                                       MinWidth="0" />
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- 扫描根目录卡片 -->
+            <!-- Scan Roots -->
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="扫描根目录" Style="{StaticResource CardTitleStyle}"/>
-                    <TextBlock Text="管理 VideoManager 扫描的视频文件夹"
-                               Style="{StaticResource SecondaryTextStyle}"/>
+                    <TextBlock Text="扫描根目录" Style="{StaticResource CardTitleStyle}" />
+                    <TextBlock Text="VideoManager 扫描视频的文件夹目录"
+                               Style="{StaticResource SecondaryTextStyle}" />
 
                     <ListView x:Name="ScanRootsList"
                               ItemsSource="{x:Bind ViewModel.ScanRoots, Mode=OneWay}"
@@ -63,17 +66,19 @@
                             <DataTemplate x:DataType="x:String">
                                 <Grid Padding="0,4">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0"
                                                Text="{x:Bind}"
                                                VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"/>
+                                               TextTrimming="CharacterEllipsis" />
                                     <Button Grid.Column="1"
-                                            Content="删除"
+                                            Content="移除"
+                                            Style="{StaticResource GhostButtonStyle}"
+                                            Foreground="{StaticResource ErrorBrush}"
                                             Tag="{x:Bind}"
-                                            Click="OnRemoveRootClick"/>
+                                            Click="OnRemoveRootClick" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -82,94 +87,106 @@
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,12,0,0">
                         <TextBox x:Name="NewRootTextBox"
                                  Grid.Column="0"
-                                 PlaceholderText="输入或选择目录路径..."
+                                 PlaceholderText="输入或选择文件夹路径..."
                                  MinWidth="200"
-                                 Text="{x:Bind ViewModel.NewRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                 Text="{x:Bind ViewModel.NewRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="1"
                                 Content="浏览..."
-                                Command="{x:Bind ViewModel.PickFolderCommand}"/>
+                                Style="{StaticResource OutlineButtonStyle}"
+                                Command="{x:Bind ViewModel.PickFolderCommand}" />
                         <Button Grid.Column="2"
                                 Content="添加"
                                 Style="{StaticResource AccentButtonStyle}"
-                                Command="{x:Bind ViewModel.AddScanRootCommand}"/>
+                                Command="{x:Bind ViewModel.AddScanRootCommand}" />
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- 缩略图管理卡片 -->
+            <!-- Thumbnail Cache -->
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="缩略图管理" Style="{StaticResource CardTitleStyle}"/>
+                    <TextBlock Text="缩略图缓存" Style="{StaticResource CardTitleStyle}" />
                     <TextBlock Text="管理视频缩略图缓存。重建会为所有视频重新生成缩略图。"
-                               Style="{StaticResource SecondaryTextStyle}"/>
+                               Style="{StaticResource SecondaryTextStyle}" />
 
-                    <!-- 重建进度显示 -->
                     <Border Visibility="{x:Bind ViewModel.IsRebuilding, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                            Background="#F5F5F5"
-                            Padding="12"
-                            CornerRadius="6"
+                            Background="{StaticResource SurfaceContainerHighBrush}"
+                            Padding="14" CornerRadius="{StaticResource RadiusSm}"
                             Margin="0,4,0,0">
                         <StackPanel Spacing="6">
                             <TextBlock Text="{x:Bind ViewModel.RebuildProgressText, Mode=OneWay}"
-                                       TextWrapping="Wrap"/>
-                            <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsRebuilding, Mode=OneWay}"/>
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource OnSurfaceBrush}" />
+                            <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsRebuilding, Mode=OneWay}" />
                             <Button Content="取消"
                                     HorizontalAlignment="Left"
-                                    Command="{x:Bind ViewModel.CancelRebuildCommand}"/>
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Command="{x:Bind ViewModel.CancelRebuildCommand}" />
                         </StackPanel>
                     </Border>
 
-                    <!-- 操作按钮 -->
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0"
                                 Visibility="{x:Bind ViewModel.IsRebuilding, Mode=OneWay, Converter={StaticResource InverseBoolToVis}}">
                         <Button Content="重建所有缩略图"
-                                Command="{x:Bind ViewModel.RebuildAllThumbnailsCommand}"/>
+                                Style="{StaticResource OutlineButtonStyle}"
+                                Command="{x:Bind ViewModel.RebuildAllThumbnailsCommand}" />
                         <Button Content="清空缩略图缓存"
-                                Command="{x:Bind ViewModel.ClearAllThumbnailsCommand}"/>
+                                Style="{StaticResource GhostButtonStyle}"
+                                Command="{x:Bind ViewModel.ClearAllThumbnailsCommand}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- 外部播放器卡片 -->
+            <!-- External Player -->
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="外部播放器" Style="{StaticResource CardTitleStyle}"/>
-                    <TextBlock Text="配置第三方播放器（如 PotPlayer），用于替代内置播放器播放视频。"
-                               Style="{StaticResource SecondaryTextStyle}"/>
+                    <TextBlock Text="外部播放器" Style="{StaticResource CardTitleStyle}" />
+                    <TextBlock Text="配置第三方播放器（如 PotPlayer、VLC），替代内置播放器播放视频。"
+                               Style="{StaticResource SecondaryTextStyle}" />
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                         <TextBox Grid.Column="0"
                                  PlaceholderText="播放器可执行文件路径（如 C:\Program Files\DAUM\PotPlayer\PotPlayerMini64.exe）"
                                  MinWidth="200"
-                                 Text="{x:Bind ViewModel.ExternalPlayerPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                 Text="{x:Bind ViewModel.ExternalPlayerPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="1"
                                 Content="浏览..."
-                                Command="{x:Bind ViewModel.PickExternalPlayerCommand}"/>
+                                Style="{StaticResource OutlineButtonStyle}"
+                                Command="{x:Bind ViewModel.PickExternalPlayerCommand}" />
                         <Button Grid.Column="2"
                                 Content="保存"
                                 Style="{StaticResource AccentButtonStyle}"
-                                Command="{x:Bind ViewModel.SaveExternalPlayerConfigCommand}"/>
+                                Command="{x:Bind ViewModel.SaveExternalPlayerConfigCommand}" />
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- 关于卡片 -->
-            <Border Style="{StaticResource CardStyle}">
+            <!-- About -->
+            <Border Style="{StaticResource ElevatedCardStyle}">
                 <StackPanel Spacing="6">
-                    <TextBlock Text="关于" Style="{StaticResource CardTitleStyle}"/>
-                    <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                        <Run Text="应用名称："/><Run Text="VideoManager" FontWeight="SemiBold"/>
-                    </TextBlock>
-                    <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                        <Run Text="版本："/><Run Text="1.0.0.0"/>
-                    </TextBlock>
-                    <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                        <Run Text="开发者："/><Run Text="VideoManager Team"/>
-                    </TextBlock>
-                    <TextBlock Text="基于 WinUI 3 + .NET 8 构建"
+                    <TextBlock Text="关于" Style="{StaticResource CardTitleStyle}" />
+                    <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*"
+                          RowSpacing="4" ColumnSpacing="16">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="应用名称"
+                                   Style="{StaticResource SecondaryTextStyle}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="VideoManager"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="版本"
+                                   Style="{StaticResource SecondaryTextStyle}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="1.0.0"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="框架"
+                                   Style="{StaticResource SecondaryTextStyle}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="WinUI 3 + .NET 8"
+                                   FontWeight="SemiBold" />
+                    </Grid>
+                    <TextBlock Text="基于 WinUI 3 和 .NET 8 构建"
                                Style="{StaticResource SecondaryTextStyle}"
-                               Margin="0,4,0,0"/>
+                               Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
+
+            <Border Height="32" />
+
         </StackPanel>
     </ScrollViewer>
 </Page>

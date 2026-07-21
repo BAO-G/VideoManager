@@ -59,6 +59,9 @@ public sealed partial class ThumbnailEditorPage : Page
         base.OnNavigatedFrom(e);
 
         // 取消 VM 事件订阅，避免页面被回收后仍持有 VM 事件导致内存泄漏
+        ViewModel.VideoChanged -= OnVideoChanged;
+        ViewModel.RequestImagePicker -= OnRequestImagePicker;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ThumbnailApplied -= OnThumbnailApplied;
 
         try

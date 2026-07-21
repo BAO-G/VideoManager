@@ -218,6 +218,9 @@ public sealed class ThumbnailService : IThumbnailService
             _logger.LogWarning(ex, "删除缩略图缓存失败：{Path}", videoPath);
         }
 
+        // 同时清理自定义缩略图（JPEG + GIF）及 GIF 伴生静态 JPEG
+        DeleteCustomThumbnailFiles(videoPath);
+
         return Task.CompletedTask;
     }
 
@@ -243,6 +246,26 @@ public sealed class ThumbnailService : IThumbnailService
                 }
             }
             Directory.CreateDirectory(dir);
+
+            // 同时清空自定义缩略图目录
+            string customDir = DatabasePathProvider.GetCustomThumbnailsDirectory();
+            if (Directory.Exists(customDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(customDir))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "删除自定义缩略图失败：{File}", file);
+                    }
+                }
+            }
+            Directory.CreateDirectory(customDir);
+
             _logger.LogInformation("已清空全部缩略图缓存");
         }
         catch (Exception ex)
@@ -399,6 +422,10 @@ public sealed class ThumbnailService : IThumbnailService
                     inStream.Seek(0);
                     await inStream.AsStream().CopyToAsync(outFs, 81920, ct).ConfigureAwait(false);
                 }
+
+                // 同时提取第一帧保存为静态 JPEG，供列表视图使用（避免多 GIF 动画内存爆炸）
+                await SaveFirstFrameAsJpegAsync(sourceGifPath, videoPath, ct).ConfigureAwait(false);
+
                 _logger.LogInformation("导入 GIF 缩略图（原样保留）：{Source} -> {Out}（{W}×{H}, {Frames} 帧, {Size} KB）",
                     sourceGifPath, outPath, decoder.PixelWidth, decoder.PixelHeight, frameCount, fileSize / 1024);
                 return outPath;
@@ -419,6 +446,10 @@ public sealed class ThumbnailService : IThumbnailService
             }
 
             await File.WriteAllBytesAsync(outPath, compressedBytes, ct).ConfigureAwait(false);
+
+            // 同时提取第一帧保存为静态 JPEG
+            await SaveFirstFrameAsJpegAsync(sourceGifPath, videoPath, ct).ConfigureAwait(false);
+
             _logger.LogInformation("导入 GIF 缩略图（GDI+ 压缩）：{Source} -> {Out}（原 {OW}×{OH}, {OFrames} 帧, {OSize} KB → 新 {NSize} KB）",
                 sourceGifPath, outPath, decoder.PixelWidth, decoder.PixelHeight, frameCount, fileSize / 1024, compressedBytes.Length / 1024);
             return outPath;
@@ -644,6 +675,32 @@ public sealed class ThumbnailService : IThumbnailService
                 if (File.Exists(path)) File.Delete(path);
             }
             catch { /* ignore */ }
+        }
+    }
+
+    /// <summary>从 GIF 文件提取第一帧并保存为静态 JPEG 缩略图，供列表视图使用。</summary>
+    private async Task SaveFirstFrameAsJpegAsync(string sourceGifPath, string videoPath, CancellationToken ct)
+    {
+        try
+        {
+            using var readStream = new FileStream(sourceGifPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var inStream = readStream.AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.GifDecoderId, inStream)
+                .AsTask(ct).ConfigureAwait(false);
+            var frame = await decoder.GetFrameAsync(0).AsTask(ct).ConfigureAwait(false);
+            var bitmap = await frame.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Rgba8, BitmapAlphaMode.Premultiplied).AsTask(ct).ConfigureAwait(false);
+
+            var outPath = GetCustomCachePath(videoPath, "jpg");
+            await SaveSoftwareBitmapAsJpegAsync(bitmap, outPath,
+                AppConstants.CustomThumbnailWidth, AppConstants.CustomThumbnailHeight, ct)
+                .ConfigureAwait(false);
+
+            _logger.LogDebug("已保存 GIF 首帧静态缩略图：{Path}", outPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "保存 GIF 首帧静态缩略图失败，回退到 GIF 直接加载");
         }
     }
 

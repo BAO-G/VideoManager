@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using VideoManager.App.Services;
 using VideoManager.App.ViewModels;
@@ -361,6 +362,59 @@ public sealed partial class VideoLibraryPage : Page
         if ((sender as FrameworkElement)?.DataContext is FolderTreeNode node)
         {
             await ViewModel.DeleteFolderFromLibraryAsync(node);
+        }
+    }
+
+    /// <summary>视频卡片鼠标悬停：隐藏静态图显示 GIF 动画。</summary>
+    private void OnVideoCardPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement card) return;
+        var staticImg = FindChildByTag<Image>(card, "StaticThumb");
+        var animImg = FindChildByTag<Image>(card, "AnimatedThumb");
+        if (staticImg is not null && animImg is not null)
+        {
+            staticImg.Visibility = Visibility.Collapsed;
+            animImg.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>视频卡片鼠标离开：恢复静态缩略图。</summary>
+    private void OnVideoCardPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement card) return;
+        var staticImg = FindChildByTag<Image>(card, "StaticThumb");
+        var animImg = FindChildByTag<Image>(card, "AnimatedThumb");
+        if (staticImg is not null && animImg is not null)
+        {
+            staticImg.Visibility = Visibility.Visible;
+            animImg.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static T? FindChildByTag<T>(DependencyObject parent, string tag) where T : FrameworkElement
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed && typed.Tag is string t && t == tag)
+                return typed;
+            var result = FindChildByTag<T>(child, tag);
+            if (result is not null) return result;
+        }
+        return null;
+    }
+
+    /// <summary>虚拟化容器复用时重置悬停状态，避免错误显示 GIF 动画。</summary>
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not FrameworkElement container) return;
+        var staticImg = FindChildByTag<Image>(container, "StaticThumb");
+        var animImg = FindChildByTag<Image>(container, "AnimatedThumb");
+        if (staticImg is not null && animImg is not null)
+        {
+            staticImg.Visibility = Visibility.Visible;
+            animImg.Visibility = Visibility.Collapsed;
         }
     }
 

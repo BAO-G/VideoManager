@@ -58,6 +58,9 @@ public sealed partial class PlayerPage : Page
         base.OnNavigatedFrom(e);
 
         // 离开页面时停止播放并清理事件订阅，避免 MediaPlayer 后台继续占用资源
+        ViewModel.VideoChanged -= OnVideoChanged;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+
         try
         {
             if (PlayerElement.MediaPlayer is { } player)

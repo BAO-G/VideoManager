@@ -7,7 +7,6 @@
     xmlns:vm="using:VideoManager.App.ViewModels"
     xmlns:conv="using:VideoManager.App.Converters"
     xmlns:core="using:VideoManager.Core.Models.Entities"
-    xmlns:enums="using:VideoManager.Core.Models.Enums"
     mc:Ignorable="d"
     Background="{StaticResource PageBackground}">
 
@@ -20,123 +19,163 @@
         <conv:ThumbnailPathToImageConverter x:Key="ThumbToImage" />
         <conv:TagColorToBrushConverter x:Key="TagColorToBrush" />
 
-        <!-- 背景预览不透明度过渡动画 -->
-        <ScalarTransition x:Key="BackgroundOpacityTransition" Duration="0:0:0.35" />
-
-        <!-- 网格视图数据模板 -->
+        <!-- Grid Video Item Template -->
         <DataTemplate x:Key="GridVideoTemplate" x:DataType="core:Video">
-            <Border Style="{StaticResource VideoCardStyle}" Width="220" Margin="6">
+            <Border Style="{StaticResource VideoCardStyle}" Width="220" Margin="6"
+                    RenderTransformOrigin="0.5,0.5"
+                    PointerEntered="OnVideoCardPointerEntered"
+                    PointerExited="OnVideoCardPointerExited">
+                <Border.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                        <TranslateTransform X="0" Y="0" />
+                    </TransformGroup>
+                </Border.RenderTransform>
                 <Border.ContextFlyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="打开" Click="OnOpenClick"/>
-                        <MenuFlyoutItem Text="使用外部播放器打开" Click="OnOpenExternalClick"/>
-                        <MenuFlyoutItem Text="在资源管理器中显示" Click="OnRevealClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="编辑缩略图" Click="OnEditThumbnailClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="复制到..." Click="OnCopyClick"/>
-                        <MenuFlyoutItem Text="移动到..." Click="OnMoveClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="删除" Click="OnDeleteClick" Foreground="#C50500"/>
+                        <MenuFlyoutItem Text="打开" Click="OnOpenClick" />
+                        <MenuFlyoutItem Text="使用外部播放器打开" Click="OnOpenExternalClick" />
+                        <MenuFlyoutItem Text="在资源管理器中显示" Click="OnRevealClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="编辑缩略图" Click="OnEditThumbnailClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="复制到..." Click="OnCopyClick" />
+                        <MenuFlyoutItem Text="移动到..." Click="OnMoveClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="删除" Click="OnDeleteClick" Foreground="{StaticResource ErrorBrush}" />
                     </MenuFlyout>
                 </Border.ContextFlyout>
                 <StackPanel Spacing="6">
-                    <Grid Height="120" CornerRadius="6" Background="#F0F0F0">
-                        <Image Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
-                               Stretch="UniformToFill"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
-                        <Border HorizontalAlignment="Right"
-                                VerticalAlignment="Bottom"
-                                Margin="0,0,6,4"
-                                Padding="4,2"
-                                Background="#80000000"
-                                CornerRadius="2">
+                    <Border CornerRadius="6" Width="204" Height="120"
+                            Background="{StaticResource VideoThumbnailPlaceholderColor}">
+                        <Grid>
+                            <Image Tag="StaticThumb"
+                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}, ConverterParameter='static'}"
+                                   Stretch="UniformToFill"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                            <Image Tag="AnimatedThumb"
+                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
+                                   Stretch="UniformToFill"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Right"
+                                Margin="0,-30,6,0">
+                        <Border Padding="6,3"
+                                Background="#B3000000"
+                                CornerRadius="4">
                             <TextBlock Text="{x:Bind DisplayDuration, Mode=OneWay}"
-                                       FontSize="11"
-                                       Foreground="White"/>
+                                       FontSize="11" FontWeight="Medium"
+                                       Foreground="#FFFFFF" />
                         </Border>
-                    </Grid>
+                    </StackPanel>
                     <TextBlock Text="{x:Bind FileName, Mode=OneWay}"
-                               Style="{StaticResource CardTitleStyle}"
-                               FontSize="13"
+                               FontSize="13" FontWeight="SemiBold"
+                               Foreground="{StaticResource OnSurfaceBrush}"
                                TextTrimming="CharacterEllipsis"
-                               MaxLines="2"/>
-                    <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                        <Run Text="{x:Bind DisplaySize, Mode=OneWay}"/>
-                        <Run Text=" · "/>
-                        <Run Text="{x:Bind DisplayResolution, Mode=OneWay}"/>
+                               MaxLines="2" LineHeight="18" />
+                    <TextBlock FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}">
+                        <Run Text="{x:Bind DisplaySize, Mode=OneWay}" />
+                        <Run Text="  ·  " />
+                        <Run Text="{x:Bind DisplayResolution, Mode=OneWay}" />
                     </TextBlock>
                 </StackPanel>
             </Border>
         </DataTemplate>
 
-        <!-- 列表视图数据模板 -->
+        <!-- List View Item Template -->
         <DataTemplate x:Key="ListVideoTemplate" x:DataType="core:Video">
-            <Grid Margin="0,4" Padding="8">
-                <Grid.ContextFlyout>
+            <Border Margin="0,2" Padding="10,8" CornerRadius="6"
+                    Background="Transparent"
+                    PointerEntered="OnVideoCardPointerEntered"
+                    PointerExited="OnVideoCardPointerExited">
+                <Border.ContextFlyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="打开" Click="OnOpenClick"/>
-                        <MenuFlyoutItem Text="使用外部播放器打开" Click="OnOpenExternalClick"/>
-                        <MenuFlyoutItem Text="在资源管理器中显示" Click="OnRevealClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="编辑缩略图" Click="OnEditThumbnailClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="复制到..." Click="OnCopyClick"/>
-                        <MenuFlyoutItem Text="移动到..." Click="OnMoveClick"/>
-                        <MenuFlyoutSeparator/>
-                        <MenuFlyoutItem Text="删除" Click="OnDeleteClick" Foreground="#C50500"/>
+                        <MenuFlyoutItem Text="打开" Click="OnOpenClick" />
+                        <MenuFlyoutItem Text="使用外部播放器打开" Click="OnOpenExternalClick" />
+                        <MenuFlyoutItem Text="在资源管理器中显示" Click="OnRevealClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="编辑缩略图" Click="OnEditThumbnailClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="复制到..." Click="OnCopyClick" />
+                        <MenuFlyoutItem Text="移动到..." Click="OnMoveClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="删除" Click="OnDeleteClick" Foreground="{StaticResource ErrorBrush}" />
                     </MenuFlyout>
-                </Grid.ContextFlyout>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="100"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="120"/>
-                    <ColumnDefinition Width="100"/>
-                    <ColumnDefinition Width="80"/>
-                </Grid.ColumnDefinitions>
-                <Image Grid.Column="0"
-                       Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
-                       Height="56"
-                       Stretch="UniformToFill"
-                       HorizontalAlignment="Left"/>
-                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="{x:Bind FileName, Mode=OneWay}"
-                               FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{x:Bind FolderPath, Mode=OneWay}"
-                               Style="{StaticResource SecondaryTextStyle}"
-                               TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
-                <TextBlock Grid.Column="2"
-                           Text="{x:Bind DisplaySize, Mode=OneWay}"
-                           VerticalAlignment="Center"
-                           Style="{StaticResource SecondaryTextStyle}"/>
-                <TextBlock Grid.Column="3"
-                           Text="{x:Bind DisplayResolution, Mode=OneWay}"
-                           VerticalAlignment="Center"
-                           Style="{StaticResource SecondaryTextStyle}"/>
-                <TextBlock Grid.Column="4"
-                           Text="{x:Bind DisplayDuration, Mode=OneWay}"
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Right"
-                           Style="{StaticResource SecondaryTextStyle}"/>
-            </Grid>
+                </Border.ContextFlyout>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="88" Height="52" CornerRadius="4"
+                            Background="{StaticResource VideoThumbnailPlaceholderColor}">
+                        <Grid>
+                            <Image Tag="StaticThumb"
+                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}, ConverterParameter='static'}"
+                                   Stretch="UniformToFill"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                            <Image Tag="AnimatedThumb"
+                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
+                                   Stretch="UniformToFill"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind FileName, Mode=OneWay}"
+                                   FontWeight="SemiBold" FontSize="14"
+                                   Foreground="{StaticResource OnSurfaceBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind FolderPath, Mode=OneWay}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{x:Bind DisplaySize, Mode=OneWay}"
+                               FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               VerticalAlignment="Center" Margin="16,0"
+                               MinWidth="70" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="{x:Bind DisplayResolution, Mode=OneWay}"
+                               FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               VerticalAlignment="Center" Margin="8,0"
+                               MinWidth="70" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="{x:Bind DisplayDuration, Mode=OneWay}"
+                               FontSize="12" FontWeight="Medium"
+                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               VerticalAlignment="Center" Margin="8,0"
+                               MinWidth="60" HorizontalAlignment="Right" />
+                </Grid>
+            </Border>
         </DataTemplate>
 
-        <!-- 文件夹树节点模板 -->
+        <!-- Folder Tree Node Template -->
         <DataTemplate x:Key="FolderTreeTemplate" x:DataType="vm:FolderTreeNode">
             <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
                 <TreeViewItem.ContextFlyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="从库中移除" Click="OnRemoveFolderClick" Foreground="#C50500"/>
+                        <MenuFlyoutItem Text="从库中移除" Click="OnRemoveFolderClick"
+                                        Foreground="{StaticResource ErrorBrush}" />
                     </MenuFlyout>
                 </TreeViewItem.ContextFlyout>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <SymbolIcon Symbol="Folder" />
-                    <TextBlock Text="{x:Bind FolderName}" VerticalAlignment="Center" />
-                    <TextBlock Text="{x:Bind VideoCount}" VerticalAlignment="Center"
-                               Style="{StaticResource SecondaryTextStyle}" FontSize="12" />
+                    <TextBlock Text="{x:Bind FolderName}" VerticalAlignment="Center"
+                               Foreground="{StaticResource OnSurfaceBrush}" />
+                    <Border Background="{StaticResource SurfaceContainerHighestBrush}"
+                            CornerRadius="8" Padding="6,1">
+                        <TextBlock Text="{x:Bind VideoCount}" FontSize="11"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}" />
+                    </Border>
                 </StackPanel>
             </TreeViewItem>
         </DataTemplate>
@@ -144,136 +183,159 @@
 
     <Grid Padding="12" KeyDown="OnPageKeyDown">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部命令栏 -->
-        <CommandBar Grid.Row="0"
-                    Background="Transparent"
-                    DefaultLabelPosition="Right"
-                    HorizontalContentAlignment="Stretch">
-            <CommandBar.PrimaryCommands>
-                <AppBarButton Icon="Folder"
-                              Label="扫描"
-                              Command="{x:Bind ViewModel.ScanLibraryCommand}"/>
-                <AppBarButton Icon="Add"
-                              Label="添加视频"
-                              Command="{x:Bind ViewModel.AddSingleVideoCommand}"
-                              ToolTipService.ToolTip="选择一个视频文件并添加到库中"/>
-                <AppBarButton Icon="Refresh"
-                              Label="刷新"
-                              Command="{x:Bind ViewModel.RefreshLibraryCommand}"
-                              ToolTipService.ToolTip="重新从数据库加载视频列表、扩展名、文件夹与统计信息"/>
-                <AppBarButton Icon="SelectAll"
-                              Label="全选"
-                              Click="OnSelectAllClick"/>
-                <AppBarButton Icon="View"
-                              Label="切换视图"
-                              Command="{x:Bind ViewModel.ToggleViewModeCommand}"/>
-                <AppBarSeparator/>
-                <AppBarElementContainer>
+        <!-- Toolbar -->
+        <Border Grid.Row="0" Margin="0,0,0,8" Padding="12,10"
+                Background="{StaticResource CardBackground}"
+                BorderBrush="{StaticResource CardBorder}" BorderThickness="1"
+                CornerRadius="{StaticResource RadiusMd}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+                    <Button Content="扫描文件夹"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Command="{x:Bind ViewModel.ScanLibraryCommand}"
+                            ToolTipService.ToolTip="扫描视频文件夹并添加到库" />
+                    <Button Content="添加视频"
+                            Style="{StaticResource OutlineButtonStyle}"
+                            Command="{x:Bind ViewModel.AddSingleVideoCommand}"
+                            ToolTipService.ToolTip="选择单个视频文件添加到库" />
+                    <Button Style="{StaticResource GhostButtonStyle}"
+                            Command="{x:Bind ViewModel.RefreshLibraryCommand}"
+                            ToolTipService.ToolTip="刷新视频列表">
+                        <SymbolIcon Symbol="Refresh" />
+                    </Button>
+                    <Button Style="{StaticResource GhostButtonStyle}"
+                            Click="OnSelectAllClick"
+                            ToolTipService.ToolTip="全选">
+                        <SymbolIcon Symbol="SelectAll" />
+                    </Button>
+                    <Button Style="{StaticResource GhostButtonStyle}"
+                            Command="{x:Bind ViewModel.ToggleViewModeCommand}"
+                            ToolTipService.ToolTip="切换网格/列表视图">
+                        <SymbolIcon Symbol="View" />
+                    </Button>
+                </StackPanel>
+
+                <AutoSuggestBox Grid.Column="1"
+                                PlaceholderText="搜索视频文件..."
+                                QueryIcon="Find"
+                                MinWidth="240"
+                                MaxWidth="400"
+                                HorizontalAlignment="Center"
+                                Margin="16,0"
+                                Text="{x:Bind ViewModel.SearchKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                QuerySubmitted="OnSearchSubmitted" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                     <ComboBox x:Name="SortComboBox"
-                              PlaceholderText="排序方式"
-                              MinWidth="160"
+                              PlaceholderText="排序"
+                              MinWidth="130"
                               SelectionChanged="OnSortChanged">
-                        <ComboBoxItem Content="文件名 ↑" Tag="FileName_Ascending"/>
-                        <ComboBoxItem Content="文件名 ↓" Tag="FileName_Descending"/>
-                        <ComboBoxItem Content="大小 ↑" Tag="SizeBytes_Ascending"/>
-                        <ComboBoxItem Content="大小 ↓" Tag="SizeBytes_Descending"/>
-                        <ComboBoxItem Content="创建时间 ↑" Tag="CreatedAt_Ascending"/>
-                        <ComboBoxItem Content="创建时间 ↓" Tag="CreatedAt_Descending"/>
-                        <ComboBoxItem Content="时长 ↑" Tag="DurationMs_Ascending"/>
-                        <ComboBoxItem Content="时长 ↓" Tag="DurationMs_Descending"/>
+                        <ComboBoxItem Content="文件名 ↑" Tag="FileName_Ascending" />
+                        <ComboBoxItem Content="文件名 ↓" Tag="FileName_Descending" />
+                        <ComboBoxItem Content="文件大小 ↑" Tag="SizeBytes_Ascending" />
+                        <ComboBoxItem Content="文件大小 ↓" Tag="SizeBytes_Descending" />
+                        <ComboBoxItem Content="创建时间 ↑" Tag="CreatedAt_Ascending" />
+                        <ComboBoxItem Content="创建时间 ↓" Tag="CreatedAt_Descending" />
+                        <ComboBoxItem Content="时长 ↑" Tag="DurationMs_Ascending" />
+                        <ComboBoxItem Content="时长 ↓" Tag="DurationMs_Descending" />
                     </ComboBox>
-                </AppBarElementContainer>
-                <AppBarElementContainer>
                     <ComboBox x:Name="ExtensionComboBox"
-                              PlaceholderText="扩展名"
-                              MinWidth="120"
+                              PlaceholderText="格式"
+                              MinWidth="100"
                               ItemsSource="{x:Bind ViewModel.Extensions, Mode=OneWay}"
-                              SelectedItem="{x:Bind ViewModel.SelectedExtension, Mode=TwoWay}"/>
-                </AppBarElementContainer>
-                <AppBarElementContainer>
+                              SelectedItem="{x:Bind ViewModel.SelectedExtension, Mode=TwoWay}" />
                     <ComboBox x:Name="FolderComboBox"
                               PlaceholderText="文件夹"
-                              MinWidth="180"
+                              MinWidth="150"
                               ItemsSource="{x:Bind ViewModel.Folders, Mode=OneWay}"
-                              SelectedItem="{x:Bind ViewModel.SelectedFolder, Mode=TwoWay}"/>
-                </AppBarElementContainer>
-            </CommandBar.PrimaryCommands>
-            <CommandBar.Content>
-                <AutoSuggestBox x:Name="SearchBox"
-                                PlaceholderText="搜索视频..."
-                                QueryIcon="Find"
-                                MinWidth="280"
-                                Text="{x:Bind ViewModel.SearchKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                QuerySubmitted="OnSearchSubmitted"/>
-            </CommandBar.Content>
-        </CommandBar>
+                              SelectedItem="{x:Bind ViewModel.SelectedFolder, Mode=TwoWay}" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
-        <!-- 统计信息栏 -->
-        <Grid Grid.Row="1" Margin="0,4,0,8">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                    <Run Text="共 "/><Run Text="{x:Bind ViewModel.TotalCount, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" 个视频"/>
+        <!-- Status bar -->
+        <Border Grid.Row="1" Margin="0,0,0,8" Padding="12,6"
+                Background="{StaticResource SurfaceContainerLowBrush}"
+                CornerRadius="{StaticResource RadiusSm}">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}">
+                    <Run Text="共 " FontWeight="Normal" />
+                    <Run Text="{x:Bind ViewModel.TotalCount, Mode=OneWay}" FontWeight="SemiBold"
+                         Foreground="{StaticResource OnSurfaceBrush}" />
+                    <Run Text=" 个视频" />
                 </TextBlock>
-                <TextBlock Text="·" Style="{StaticResource SecondaryTextStyle}"/>
-                <TextBlock Style="{StaticResource SecondaryTextStyle}">
-                    <Run Text="当前显示 "/><Run Text="{x:Bind ViewModel.Videos.Count, Mode=OneWay}" FontWeight="SemiBold"/>
+                <Border Width="1" Background="{StaticResource OutlineSubtleBrush}" />
+                <TextBlock FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}">
+                    <Run Text="当前显示 " />
+                    <Run Text="{x:Bind ViewModel.Videos.Count, Mode=OneWay}" FontWeight="SemiBold"
+                         Foreground="{StaticResource OnSurfaceBrush}" />
+                    <Run Text=" 个" />
                 </TextBlock>
             </StackPanel>
-        </Grid>
+        </Border>
 
-        <!-- 视频列表区域 -->
+        <!-- Content area -->
         <Grid Grid.Row="2">
 
-            <!-- 选中视频背景预览 -->
+            <!-- Selected video background preview -->
             <Grid Opacity="{x:Bind ViewModel.VideoBackgroundOpacity, Mode=OneWay}"
                   OpacityTransition="{StaticResource BackgroundOpacityTransition}"
                   IsHitTestVisible="False">
-                <Image Source="{x:Bind ViewModel.SelectedVideo.ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
-                       Stretch="UniformToFill"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       Opacity="0.30" />
-                <!-- 边缘淡化遮罩：上下左右边缘较白，保证前景可读并弱化图片裁剪边缘 -->
-                <Border>
+                <Border CornerRadius="{StaticResource RadiusMd}">
+                    <Image Source="{x:Bind ViewModel.SelectedVideo.ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
+                           Stretch="UniformToFill"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Opacity="0.18" />
+                </Border>
+                <Border CornerRadius="{StaticResource RadiusMd}">
                     <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" Opacity="0.9">
-                            <GradientStop Color="#FFFFFF" Offset="0.0" />
-                            <GradientStop Color="#00FFFFFF" Offset="0.25" />
-                            <GradientStop Color="#00FFFFFF" Offset="0.75" />
-                            <GradientStop Color="#FFFFFF" Offset="1.0" />
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" Opacity="0.95">
+                            <GradientStop Color="#FFFBFE" Offset="0.0" />
+                            <GradientStop Color="Transparent" Offset="0.3" />
+                            <GradientStop Color="Transparent" Offset="0.7" />
+                            <GradientStop Color="#FFFBFE" Offset="1.0" />
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
-                <Border>
+                <Border CornerRadius="{StaticResource RadiusMd}">
                     <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" Opacity="0.9">
-                            <GradientStop Color="#FFFFFF" Offset="0.0" />
-                            <GradientStop Color="#00FFFFFF" Offset="0.25" />
-                            <GradientStop Color="#00FFFFFF" Offset="0.75" />
-                            <GradientStop Color="#FFFFFF" Offset="1.0" />
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" Opacity="0.95">
+                            <GradientStop Color="#FFFBFE" Offset="0.0" />
+                            <GradientStop Color="Transparent" Offset="0.3" />
+                            <GradientStop Color="Transparent" Offset="0.7" />
+                            <GradientStop Color="#FFFBFE" Offset="1.0" />
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
             </Grid>
 
-            <!-- 普通模式（全部视频等）：原有单列布局 -->
+            <!-- Normal mode -->
             <Grid Visibility="{x:Bind ViewModel.IsFolderGroupMode, Mode=OneWay, Converter={StaticResource InverseBoolToVis}}">
-                <!-- 加载中遮罩 -->
+
                 <Grid Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                      Background="#80FFFFFF">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <ProgressRing IsActive="True" Width="48" Height="48"/>
-                        <TextBlock Text="加载中..." Margin="0,12,0,0" HorizontalAlignment="Center"/>
+                      Background="#30000000"
+                      CornerRadius="{StaticResource RadiusMd}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                        <ProgressRing IsActive="True" Width="48" Height="48"
+                                      Foreground="{StaticResource PrimaryBrush}" />
+                        <TextBlock Text="加载中..." FontSize="14"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   HorizontalAlignment="Center" />
                     </StackPanel>
                 </Grid>
 
-                <!-- 网格视图 -->
                 <GridView x:Name="GridViewControl"
                           Visibility="{x:Bind ViewModel.IsGridView, Mode=OneWay}"
                           ItemsSource="{x:Bind ViewModel.Videos, Mode=OneWay}"
@@ -283,16 +345,16 @@
                           IsItemClickEnabled="True"
                           SelectionChanged="OnSelectionChanged"
                           DoubleTapped="OnItemDoubleTapped"
-                          Padding="0"
+                          ContainerContentChanging="OnContainerContentChanging"
+                          Padding="4"
                           ShowsScrollingPlaceholders="True">
                     <GridView.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <ItemsWrapGrid Orientation="Horizontal" ItemWidth="230" ItemHeight="200"/>
+                            <ItemsWrapGrid Orientation="Horizontal" ItemWidth="232" ItemHeight="210" />
                         </ItemsPanelTemplate>
                     </GridView.ItemsPanel>
                 </GridView>
 
-                <!-- 列表视图 -->
                 <ListView x:Name="ListViewControl"
                           Visibility="{x:Bind ViewModel.IsListView, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                           ItemsSource="{x:Bind ViewModel.Videos, Mode=OneWay}"
@@ -301,45 +363,58 @@
                           SelectionMode="Extended"
                           IsItemClickEnabled="True"
                           SelectionChanged="OnSelectionChanged"
-                          DoubleTapped="OnItemDoubleTapped">
-                </ListView>
+                          DoubleTapped="OnItemDoubleTapped"
+                          ContainerContentChanging="OnContainerContentChanging" />
 
-                <!-- 空状态 -->
                 <StackPanel Visibility="{x:Bind ViewModel.IsEmptyStateVisible, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             x:Name="EmptyStatePanel">
-                    <TextBlock Text="暂无视频" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                    <TextBlock Text="点击上方「扫描」按钮添加视频目录" Style="{StaticResource SecondaryTextStyle}" Margin="0,8,0,0"/>
+                    <Border Width="80" Height="80" CornerRadius="40"
+                            Background="{StaticResource SurfaceContainerHighBrush}"
+                            HorizontalAlignment="Center">
+                        <SymbolIcon Symbol="Video" Foreground="{StaticResource OnSurfaceVariantBrush}" />
+                    </Border>
+                    <TextBlock Text="暂无视频" FontSize="20" FontWeight="SemiBold"
+                               Foreground="{StaticResource OnSurfaceBrush}"
+                               HorizontalAlignment="Center" Margin="0,16,0,0" />
+                    <TextBlock Text="点击「扫描文件夹」添加视频目录，或拖拽视频文件到此处"
+                               FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               HorizontalAlignment="Center" Margin="0,8,0,0" />
+                    <Button Content="扫描文件夹"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Command="{x:Bind ViewModel.ScanLibraryCommand}"
+                            HorizontalAlignment="Center"
+                            Margin="0,20,0,0" />
                 </StackPanel>
             </Grid>
 
-            <!-- 按文件夹分组模式：左侧树 + 右侧视频列表 -->
-            <Grid Visibility="{x:Bind ViewModel.IsFolderGroupMode, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                  ColumnDefinitions="260,*">
-                <!-- 左侧文件夹树 -->
+            <!-- Folder group mode -->
+            <Grid Visibility="{x:Bind ViewModel.IsFolderGroupMode, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="260" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
                 <Border Grid.Column="0"
+                        Background="{StaticResource CardBackground}"
                         BorderBrush="{StaticResource CardBorder}"
                         BorderThickness="0,0,1,0"
                         Padding="8,0">
                     <TreeView ItemsSource="{x:Bind ViewModel.FolderTreeNodes, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.SelectedFolderNode, Mode=TwoWay}"
-                              ItemTemplate="{StaticResource FolderTreeTemplate}">
-                    </TreeView>
+                              ItemTemplate="{StaticResource FolderTreeTemplate}" />
                 </Border>
 
-                <!-- 右侧视频列表 -->
                 <Grid Grid.Column="1" Padding="8,0,0,0">
-                    <!-- 加载中遮罩 -->
                     <Grid Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                          Background="#80FFFFFF">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <ProgressRing IsActive="True" Width="48" Height="48"/>
-                            <TextBlock Text="加载中..." Margin="0,12,0,0" HorizontalAlignment="Center"/>
+                          Background="#30000000">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                            <ProgressRing IsActive="True" Width="48" Height="48" />
+                            <TextBlock Text="加载中..." HorizontalAlignment="Center" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- 网格视图 -->
                     <GridView x:Name="FolderGridViewControl"
                               Visibility="{x:Bind ViewModel.IsGridView, Mode=OneWay}"
                               ItemsSource="{x:Bind ViewModel.Videos, Mode=OneWay}"
@@ -349,16 +424,16 @@
                               IsItemClickEnabled="True"
                               SelectionChanged="OnFolderSelectionChanged"
                               DoubleTapped="OnItemDoubleTapped"
-                              Padding="0"
+                              ContainerContentChanging="OnContainerContentChanging"
+                              Padding="4"
                               ShowsScrollingPlaceholders="True">
                         <GridView.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="230" ItemHeight="200"/>
+                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="232" ItemHeight="210" />
                             </ItemsPanelTemplate>
                         </GridView.ItemsPanel>
                     </GridView>
 
-                    <!-- 列表视图 -->
                     <ListView x:Name="FolderListViewControl"
                               Visibility="{x:Bind ViewModel.IsListView, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                               ItemsSource="{x:Bind ViewModel.Videos, Mode=OneWay}"
@@ -367,34 +442,10 @@
                               SelectionMode="Extended"
                               IsItemClickEnabled="True"
                               SelectionChanged="OnFolderSelectionChanged"
-                              DoubleTapped="OnItemDoubleTapped">
-                    </ListView>
-
-                    <!-- 空状态 -->
-                    <StackPanel Visibility="{x:Bind ViewModel.IsEmptyStateVisible, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                x:Name="FolderEmptyStatePanel">
-                        <TextBlock Text="当前文件夹下暂无视频" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock Text="选择左侧文件夹或点击「全部文件夹」查看所有视频"
-                                   Style="{StaticResource SecondaryTextStyle}" Margin="0,8,0,0"/>
-                    </StackPanel>
+                              DoubleTapped="OnItemDoubleTapped"
+                              ContainerContentChanging="OnContainerContentChanging" />
                 </Grid>
             </Grid>
-
         </Grid>
-
-        <!-- 扫描进度条 -->
-        <InfoBar Grid.Row="3"
-                 IsOpen="{x:Bind ViewModel.IsScanning, Mode=OneWay}"
-                 Title="扫描进度"
-                 Message="{x:Bind ViewModel.ScanProgressText, Mode=OneWay}"
-                 Severity="Informational"
-                 IsClosable="False"
-                 Margin="0,8,0,0">
-            <InfoBar.Content>
-                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay, Converter={StaticResource BoolToVis}}"/>
-            </InfoBar.Content>
-        </InfoBar>
     </Grid>
 </Page>
