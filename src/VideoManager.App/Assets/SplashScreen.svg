@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 600">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5F7FA"/>
+      <stop offset="100%" stop-color="#E8EEF5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1240" height="600" fill="url(#bg)"/>
+  <circle cx="620" cy="260" r="120" fill="#2B8ADA" fill-opacity="0.1"/>
+  <path d="M575 200 L695 260 L575 320 Z" fill="#2B8ADA"/>
+  <text x="620" y="460" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="60" font-weight="600" fill="#1A5FA8">VideoManager</text>
+</svg>

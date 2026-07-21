@@ -1,0 +1,83 @@
+# Build output
+bin/
+obj/
+[Bb]uild/
+[Bb]uild[Aa]rtifacts/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# MSIX packages
+*.appx
+*.msix
+*.appxbundle
+*.msixbundle
+*.appxupload
+*.msixupload
+AppPackages/
+*.pfx
+*.cer
+
+# Certificates & secrets
+*.snk
+*.pfx.snk
+
+# Logs
+*.log
+Logs/
+
+# Local database (开发环境)
+library.db
+library.db-shm
+library.db-wal
+
+# Thumbnails cache
+Thumbs/
+
+# Test results
+TestResults/
+[Tt]est[Rr]esult*/
+coverage/
+
+# IDE
+.idea/
+*.swp
+*~
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+
+# Backup files
+*.bak
+*.old
+
+# Publish output
+publish/
+
+# Build logs (root level)
+build_log.txt
+build_output.txt
+build_stderr.txt
+build_stdout.txt
+
+# Test output
+tests_output.txt
+
+# Debug symbols
+.dbg/
+
+# IDE (Trae)
+.trae/

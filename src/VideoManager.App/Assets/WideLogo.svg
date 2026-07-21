@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 600">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B8ADA"/>
+      <stop offset="100%" stop-color="#1A5FA8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1240" height="600" rx="120" fill="url(#bg)"/>
+  <circle cx="260" cy="300" r="160" fill="white" fill-opacity="0.12"/>
+  <path d="M200 220 L360 300 L200 380 Z" fill="white"/>
+  <text x="480" y="285" font-family="Segoe UI, Arial, sans-serif" font-size="96" font-weight="600" fill="white">VideoManager</text>
+  <text x="480" y="360" font-family="Segoe UI, Arial, sans-serif" font-size="44" fill="white" fill-opacity="0.85">本地视频库</text>
+</svg>

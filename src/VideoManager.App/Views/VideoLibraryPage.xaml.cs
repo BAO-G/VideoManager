@@ -1,0 +1,367 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
+using VideoManager.App.Services;
+using VideoManager.App.ViewModels;
+using VideoManager.Core.Models;
+using VideoManager.Core.Models.Entities;
+using VideoManager.Core.Models.Enums;
+using Windows.System;
+
+namespace VideoManager.App.Views;
+
+/// <summary>
+/// 视频库主页面：展示视频列表，处理扫描、搜索、视图切换与文件操作。
+/// </summary>
+public sealed partial class VideoLibraryPage : Page
+{
+    /// <summary>页面视图模型实例。</summary>
+    public VideoLibraryViewModel ViewModel { get; } =
+        App.Services.GetRequiredService<VideoLibraryViewModel>();
+
+    public VideoLibraryPage()
+    {
+        InitializeComponent();
+        ViewModel.RequestFolderPicker += OnRequestFolderPicker;
+        ViewModel.RequestFilePicker += OnRequestFilePicker;
+        ViewModel.OpenPlayerRequested += OnOpenPlayerRequested;
+        ViewModel.OpenThumbnailEditorRequested += OnOpenThumbnailEditorRequested;
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+
+        // 关键修复：从 ThumbnailEditorPage 返回时（NavigationMode.Back），
+        // 必须重新调用 SearchAsync 刷新列表，否则 Videos 集合中的 Video 对象
+        // 仍是进入编辑器前的旧实例，无法反映 ThumbnailPath 的最新变化。
+        if (e.NavigationMode == NavigationMode.Back)
+        {
+            await ViewModel.SearchAsync();
+            return;
+        }
+
+        // 处理分组浏览模式参数（按文件夹/格式/日期/大小）
+        if (e.Parameter is VideoGroupKind groupKind)
+        {
+            await ViewModel.LoadAsync(groupKind);
+        }
+        // 处理从 MainWindow 搜索框传来的关键词参数
+        else if (e.Parameter is string keyword && !string.IsNullOrWhiteSpace(keyword))
+        {
+            ViewModel.SearchKeyword = keyword;
+            await ViewModel.LoadAsync();
+        }
+        else
+        {
+            await ViewModel.LoadAsync();
+        }
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+
+        // 取消事件订阅，避免页面被回收后仍持有 VM 事件导致内存泄漏
+        ViewModel.RequestFolderPicker -= OnRequestFolderPicker;
+        ViewModel.RequestFilePicker -= OnRequestFilePicker;
+        ViewModel.OpenPlayerRequested -= OnOpenPlayerRequested;
+        ViewModel.OpenThumbnailEditorRequested -= OnOpenThumbnailEditorRequested;
+    }
+
+
+    private async Task<string?> OnRequestFolderPicker()
+    {
+        var window = App.MainWindow;
+        if (window is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.VideosLibrary;
+
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+            var folder = await picker.PickSingleFolderAsync();
+            return folder?.Path;
+        }
+        catch
+        {
+            // 用户取消或权限不足时返回 null，让 VM 静默退出流程
+            return null;
+        }
+    }
+
+    /// <summary>弹出单个视频文件选择器并返回路径。</summary>
+    private async Task<string?> OnRequestFilePicker()
+    {
+        var window = App.MainWindow;
+        if (window is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.VideosLibrary;
+
+            foreach (var ext in VideoManager.Core.Constants.VideoFormats.SupportedExtensions)
+            {
+                picker.FileTypeFilter.Add(ext);
+            }
+
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+            var file = await picker.PickSingleFileAsync();
+            return file?.Path;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>请求打开播放器：导航到 PlayerPage。</summary>
+    private void OnOpenPlayerRequested(Video video)
+    {
+        Frame.Navigate(typeof(PlayerPage), video);
+    }
+
+    /// <summary>请求打开自定义缩略图编辑器：导航到 ThumbnailEditorPage。</summary>
+    private void OnOpenThumbnailEditorRequested(Video video)
+    {
+        Frame.Navigate(typeof(ThumbnailEditorPage), video);
+    }
+
+    /// <summary>右键菜单「编辑缩略图」点击：选中当前视频并请求打开编辑器。</summary>
+    private void OnEditThumbnailClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectVideoFromSender(sender) is Video video)
+        {
+            ViewModel.OpenThumbnailEditorCommand.Execute(video);
+        }
+    }
+
+    /// <summary>双击视频项触发播放。</summary>
+    private void OnItemDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is ListViewBase list && list.SelectedItem is Video video)
+        {
+            ViewModel.VideoSelectedCommand.Execute(video);
+        }
+    }
+
+    private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        _ = ViewModel.SearchAsync();
+    }
+
+    /// <summary>排序下拉变更：解析 Tag 字符串构建排序条件。</summary>
+    private void OnSortChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SortComboBox.SelectedItem is not ComboBoxItem item || item.Tag is not string tag)
+        {
+            return;
+        }
+
+        var parts = tag.Split('_');
+        if (parts.Length != 2 || !Enum.TryParse<VideoSortField>(parts[0], out var field))
+        {
+            return;
+        }
+
+        var direction = string.Equals(parts[1], "Descending", StringComparison.OrdinalIgnoreCase)
+            ? SortDirection.Descending
+            : SortDirection.Ascending;
+
+        ViewModel.CurrentSort = new VideoSortCriteria(field, direction);
+        _ = ViewModel.SearchAsync();
+    }
+
+    /// <summary>从菜单项的 DataContext 获取关联的 Video 并选中，供右键菜单操作使用。</summary>
+    private Video? SelectVideoFromSender(object sender)
+    {
+        // 右键菜单已移至 DataTemplate 内部，MenuFlyoutItem 的 DataContext 即为对应的 Video
+        var video = (sender as FrameworkElement)?.DataContext as Video;
+        if (video is not null)
+        {
+            ViewModel.SelectedVideo = video;
+        }
+        return video;
+    }
+
+    private void OnOpenClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectVideoFromSender(sender) is Video video)
+        {
+            ViewModel.VideoSelectedCommand.Execute(video);
+        }
+    }
+
+    private void OnRevealClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectVideoFromSender(sender) is Video video)
+        {
+            ViewModel.RevealInExplorerCommand.Execute(video);
+        }
+    }
+
+    private async void OnCopyClick(object sender, RoutedEventArgs e)
+    {
+        // 多选时跳过 SelectVideoFromSender，避免 TwoWay 绑定清除已有多选
+        if (ViewModel.SelectedVideos.Count == 0)
+        {
+            SelectVideoFromSender(sender);
+        }
+        await ViewModel.CopySelectedAsync();
+    }
+
+    private async void OnMoveClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedVideos.Count == 0)
+        {
+            SelectVideoFromSender(sender);
+        }
+        await ViewModel.MoveSelectedAsync();
+    }
+
+    private async void OnDeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedVideos.Count == 0)
+        {
+            SelectVideoFromSender(sender);
+        }
+        await ViewModel.DeleteSelectedAsync();
+    }
+
+    /// <summary>同步多选状态到 ViewModel.SelectedVideos。</summary>
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListViewBase list)
+        {
+            ViewModel.SelectedVideos.Clear();
+            foreach (var item in list.SelectedItems)
+            {
+                if (item is Video video)
+                {
+                    ViewModel.SelectedVideos.Add(video);
+                }
+            }
+        }
+    }
+
+    /// <summary>按文件夹分组模式下的多选同步。</summary>
+    private void OnFolderSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListViewBase list)
+        {
+            ViewModel.SelectedVideos.Clear();
+            foreach (var item in list.SelectedItems)
+            {
+                if (item is Video video)
+                {
+                    ViewModel.SelectedVideos.Add(video);
+                }
+            }
+        }
+    }
+
+    /// <summary>全选按钮点击：选中当前可见列表的全部视频。</summary>
+    private void OnSelectAllClick(object sender, RoutedEventArgs e)
+    {
+        SelectAllInActiveList();
+    }
+
+    /// <summary>Ctrl+A 快捷键：全选当前可见列表的全部视频。</summary>
+    private void OnPageKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.A)
+        {
+            var ctrlState = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
+            if ((ctrlState & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down)
+            {
+                SelectAllInActiveList();
+                e.Handled = true;
+            }
+        }
+    }
+
+    /// <summary>对当前可见的列表执行全选。</summary>
+    private void SelectAllInActiveList()
+    {
+        if (ViewModel.IsFolderGroupMode)
+        {
+            if (ViewModel.IsGridView && FolderGridViewControl.Items.Count > 0)
+            {
+                FolderGridViewControl.SelectAll();
+            }
+            else if (ViewModel.IsListView && FolderListViewControl.Items.Count > 0)
+            {
+                FolderListViewControl.SelectAll();
+            }
+        }
+        else
+        {
+            if (ViewModel.IsGridView && GridViewControl.Items.Count > 0)
+            {
+                GridViewControl.SelectAll();
+            }
+            else if (ViewModel.IsListView && ListViewControl.Items.Count > 0)
+            {
+                ListViewControl.SelectAll();
+            }
+        }
+    }
+
+    /// <summary>使用外部播放器打开视频。</summary>
+    private async void OnOpenExternalClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectVideoFromSender(sender) is not Video video) return;
+
+        try
+        {
+            var localSettings = App.Services.GetRequiredService<ILocalSettingsService>();
+            var playerPath = await localSettings.ReadAsync<string>("ExternalPlayerPath");
+
+            if (string.IsNullOrWhiteSpace(playerPath) || !File.Exists(playerPath))
+            {
+                var dialog = App.Services.GetRequiredService<IDialogService>();
+                await dialog.ShowMessageAsync("未配置播放器",
+                    "请在设置页面配置外部播放器路径。");
+                return;
+            }
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = playerPath,
+                Arguments = $"\"{video.Path}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            var dialog = App.Services.GetRequiredService<IDialogService>();
+            await dialog.ShowMessageAsync("播放失败",
+                $"无法启动外部播放器：{ex.Message}");
+        }
+    }
+
+    /// <summary>文件夹树右键：从库中移除该文件夹及其子文件夹下的所有视频（不删除本地文件）。</summary>
+    private async void OnRemoveFolderClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FolderTreeNode node)
+        {
+            await ViewModel.DeleteFolderFromLibraryAsync(node);
+        }
+    }
+
+}

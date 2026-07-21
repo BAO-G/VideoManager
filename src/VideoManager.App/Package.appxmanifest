@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 rescap">
+
+  <Identity Name="VideoManager"
+            Publisher="CN=VideoManager"
+            Version="1.0.0.0" />
+
+  <mp:PhoneIdentity PhoneProductId="b1a3c7e2-4d5f-4a6b-9c8e-1d2e3f4a5b6c" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+
+  <Properties>
+    <DisplayName>VideoManager</DisplayName>
+    <PublisherDisplayName>VideoManager</PublisherDisplayName>
+    <Logo>Assets\AppIcon.svg</Logo>
+  </Properties>
+
+  <Resources>
+    <Resource Language="zh-cn" />
+    <Resource Language="en-us" />
+    <Resource uap:Scale="100" />
+    <Resource uap:Scale="125" />
+    <Resource uap:Scale="150" />
+    <Resource uap:Scale="200" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Applications>
+    <Application Id="App"
+                 Executable="$targetnametoken$.exe"
+                 EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="VideoManager"
+        Description="本地视频文件管理软件"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\AppIcon.svg"
+        Square44x44Logo="Assets\AppIcon.svg">
+        <uap:DefaultTile Wide310x150Logo="Assets\WideLogo.svg" Square310x310Logo="Assets\AppIcon.svg" Square71x71Logo="Assets\AppIcon.svg">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+        <uap:SplashScreen Image="Assets\SplashScreen.svg" BackgroundColor="transparent" />
+        <uap:LightThemeResources>
+          <uap:LightThemeResource Resource="Light" Color="#FAFAFA" />
+          <uap:LightThemeResource Resource="Dark" Color="#202020" />
+          <uap:LightThemeResource Resource="Foreground" Color="#202020" />
+        </uap:LightThemeResources>
+        <uap:DarkThemeResources>
+          <uap:DarkThemeResource Resource="Light" Color="#FAFAFA" />
+          <uap:DarkThemeResource Resource="Dark" Color="#202020" />
+          <uap:DarkThemeResource Resource="Foreground" Color="#202020" />
+        </uap:DarkThemeResources>
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- 文件类型关联：常见视频格式 -->
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="videomanager">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mp4</uap:FileType>
+              <uap:FileType>.mkv</uap:FileType>
+              <uap:FileType>.avi</uap:FileType>
+              <uap:FileType>.mov</uap:FileType>
+              <uap:FileType>.wmv</uap:FileType>
+              <uap:FileType>.flv</uap:FileType>
+              <uap:FileType>.webm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="broadFileSystemAccess" />
+    <uap:Capability Name="removableStorage" />
+  </Capabilities>
+</Package>
