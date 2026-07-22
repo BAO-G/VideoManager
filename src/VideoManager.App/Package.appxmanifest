@@ -9,7 +9,7 @@
 
   <Identity Name="VideoManager"
             Publisher="CN=VideoManager"
-            Version="1.0.0.0" />
+            Version="1.0.1.0" />
 
   <mp:PhoneIdentity PhoneProductId="b1a3c7e2-4d5f-4a6b-9c8e-1d2e3f4a5b6c" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 

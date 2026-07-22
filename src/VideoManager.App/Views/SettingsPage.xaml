@@ -172,7 +172,7 @@
                                    FontWeight="SemiBold" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="版本"
                                    Style="{StaticResource SecondaryTextStyle}" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="1.0.0"
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="1.0.1"
                                    FontWeight="SemiBold" />
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="框架"
                                    Style="{StaticResource SecondaryTextStyle}" />

@@ -53,13 +53,15 @@
                                    Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}, ConverterParameter='static'}"
                                    Stretch="UniformToFill"
                                    HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center"
+                                   Opacity="1" />
+                            <!-- AnimatedThumb 覆盖在 StaticThumb 之上，通过 Opacity 切换实现 GIF 悬停效果。
+                                 Opacity 切换不改变布局树，不影响 GridView/ListView 的点击选中和拖拽选框。 -->
                             <Image Tag="AnimatedThumb"
-                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
                                    Stretch="UniformToFill"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
-                                   Visibility="Collapsed" />
+                                   Opacity="0" />
                         </Grid>
                     </Border>
                     <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Right"
@@ -121,13 +123,13 @@
                                    Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}, ConverterParameter='static'}"
                                    Stretch="UniformToFill"
                                    HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center"
+                                   Opacity="1" />
                             <Image Tag="AnimatedThumb"
-                                   Source="{x:Bind ThumbnailPath, Mode=OneWay, Converter={StaticResource ThumbToImage}}"
                                    Stretch="UniformToFill"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
-                                   Visibility="Collapsed" />
+                                   Opacity="0" />
                         </Grid>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">

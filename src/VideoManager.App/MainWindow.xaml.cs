@@ -35,6 +35,9 @@ public sealed partial class MainWindow : Window
         _themeService = App.Services.GetRequiredService<IThemeService>();
         _logger = App.Services.GetRequiredService<ILogger<MainWindow>>();
 
+        // 设置窗口标题栏图标（左上角）
+        TrySetWindowIcon();
+
         // 从本地设置读取透明效果偏好，默认开启
         _blurEnabled = ReadBlurPreference();
         if (_blurEnabled)
@@ -83,6 +86,25 @@ public sealed partial class MainWindow : Window
                 DisableBackdrop();
             }
         });
+    }
+
+    /// <summary>设置窗口标题栏图标（左上角），失败时不阻塞启动。</summary>
+    private void TrySetWindowIcon()
+    {
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var windowId = new Microsoft.UI.WindowId((ulong)hwnd);
+            var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
+
+            // 使用绝对路径，兼容打包与解包部署
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            appWindow.SetIcon(iconPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "设置窗口图标失败");
+        }
     }
 
     /// <summary>使用 DesktopAcrylicController 实现更高透明度的亚克力效果。</summary>

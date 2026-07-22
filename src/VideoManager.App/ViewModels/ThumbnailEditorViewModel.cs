@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using VideoManager.App.Converters;
 using VideoManager.App.Services;
 using VideoManager.Core.Constants;
 using VideoManager.Core.Models.Entities;
@@ -259,6 +260,9 @@ public partial class ThumbnailEditorViewModel : ViewModelBase
             // 同步更新内存中的 Video 对象，供外部刷新
             CurrentVideo.ThumbnailPath = PreviewThumbnailPath;
 
+            // 清空 Converter 缓存，确保新缩略图被加载而不是返回旧 BitmapImage
+            ThumbnailPathToImageConverter.InvalidateCache();
+
             // 关键修复：触发 ThumbnailApplied 事件后由 View 自动 GoBack，
             // 不再弹对话框阻塞返回流程，让 VideoLibraryPage.OnNavigatedTo 重新加载列表。
             ThumbnailApplied?.Invoke(CurrentVideo);
@@ -308,6 +312,9 @@ public partial class ThumbnailEditorViewModel : ViewModelBase
             // 更新数据库
             await _indexing.UpdateThumbnailPathAsync(CurrentVideo.Id, path);
             CurrentVideo.ThumbnailPath = path;
+
+            // 清空 Converter 缓存，确保重置后的缩略图被重新加载
+            ThumbnailPathToImageConverter.InvalidateCache();
 
             PreviewThumbnailPath = path;
             PreviewDescription = "已恢复为系统自动生成的缩略图";

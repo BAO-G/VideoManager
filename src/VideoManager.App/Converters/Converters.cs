@@ -165,6 +165,25 @@ public sealed class ThumbnailPathToImageConverter : IValueConverter
     /// <summary>列表缩略图默认解码宽度上限（节省内存）。</summary>
     private const int DefaultDecodePixelWidth = 240;
 
+    /// <summary>
+    /// 缩略图 BitmapImage 缓存：避免同一视频被反复点击时同步重新解码 GIF/PNG，
+    /// 防止阻塞 UI 线程导致后续点击无响应。
+    /// 缓存键格式："{path}|{decodeWidth}|{static}"。
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapImage> _thumbnailCache =
+        new();
+
+    /// <summary>缓存最大项数，超过后清空整个缓存重新开始，防止内存累积。</summary>
+    private const int MaxCacheEntries = 60;
+
+    /// <summary>
+    /// 清空缩略图缓存：在缩略图被替换/重置后由外部调用，防止旧 BitmapImage 仍被显示。
+    /// </summary>
+    public static void InvalidateCache()
+    {
+        _thumbnailCache.Clear();
+    }
+
     public object Convert(object value, Type targetType, object parameter, string language)
     {
         if (value is string path && !string.IsNullOrWhiteSpace(path))
@@ -200,6 +219,13 @@ public sealed class ThumbnailPathToImageConverter : IValueConverter
                         decodeWidth = customWidth;
                     }
 
+                    // 缓存命中：直接返回已解码的 BitmapImage，避免重复同步加载阻塞 UI 线程
+                    var cacheKey = path + "|" + decodeWidth + "|" + forceStatic;
+                    if (_thumbnailCache.TryGetValue(cacheKey, out var cached))
+                    {
+                        return cached;
+                    }
+
                     var bitmap = new BitmapImage
                     {
                         CreateOptions = BitmapCreateOptions.IgnoreImageCache,
@@ -215,6 +241,14 @@ public sealed class ThumbnailPathToImageConverter : IValueConverter
                     using var fileStream = File.OpenRead(path);
                     using var randomStream = fileStream.AsRandomAccessStream();
                     bitmap.SetSource(randomStream);
+
+                    // 加入缓存：控制大小，超出阈值时清空整个缓存避免累积
+                    if (_thumbnailCache.Count >= MaxCacheEntries)
+                    {
+                        _thumbnailCache.Clear();
+                    }
+                    _thumbnailCache[cacheKey] = bitmap;
+
                     return bitmap;
                 }
             }

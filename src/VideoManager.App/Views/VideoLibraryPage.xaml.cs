@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using VideoManager.App.Converters;
 using VideoManager.App.Services;
 using VideoManager.App.ViewModels;
 using VideoManager.Core.Models;
@@ -244,34 +245,34 @@ public sealed partial class VideoLibraryPage : Page
         await ViewModel.DeleteSelectedAsync();
     }
 
-    /// <summary>同步多选状态到 ViewModel.SelectedVideos。</summary>
+    /// <summary>同步多选状态到 ViewModel.SelectedVideos（差量更新，避免 Clear+Add 全量重建触发多次 CollectionChanged）。</summary>
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListViewBase list)
+        if (sender is ListViewBase)
         {
-            ViewModel.SelectedVideos.Clear();
-            foreach (var item in list.SelectedItems)
+            foreach (var item in e.RemovedItems)
             {
-                if (item is Video video)
-                {
-                    ViewModel.SelectedVideos.Add(video);
-                }
+                if (item is Video v) ViewModel.SelectedVideos.Remove(v);
+            }
+            foreach (var item in e.AddedItems)
+            {
+                if (item is Video v) ViewModel.SelectedVideos.Add(v);
             }
         }
     }
 
-    /// <summary>按文件夹分组模式下的多选同步。</summary>
+    /// <summary>按文件夹分组模式下的多选同步（差量更新）。</summary>
     private void OnFolderSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListViewBase list)
+        if (sender is ListViewBase)
         {
-            ViewModel.SelectedVideos.Clear();
-            foreach (var item in list.SelectedItems)
+            foreach (var item in e.RemovedItems)
             {
-                if (item is Video video)
-                {
-                    ViewModel.SelectedVideos.Add(video);
-                }
+                if (item is Video v) ViewModel.SelectedVideos.Remove(v);
+            }
+            foreach (var item in e.AddedItems)
+            {
+                if (item is Video v) ViewModel.SelectedVideos.Add(v);
             }
         }
     }
@@ -365,29 +366,37 @@ public sealed partial class VideoLibraryPage : Page
         }
     }
 
-    /// <summary>视频卡片鼠标悬停：隐藏静态图显示 GIF 动画。</summary>
+    /// <summary>视频卡片鼠标悬停：仅对 GIF 缩略图切换动画层，非 GIF 不操作。</summary>
     private void OnVideoCardPointerEntered(object sender, PointerRoutedEventArgs e)
     {
         if (sender is not FrameworkElement card) return;
+        if (card.DataContext is not Video video || string.IsNullOrEmpty(video.ThumbnailPath)) return;
+        if (!video.ThumbnailPath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return;
+
         var staticImg = FindChildByTag<Image>(card, "StaticThumb");
         var animImg = FindChildByTag<Image>(card, "AnimatedThumb");
-        if (staticImg is not null && animImg is not null)
-        {
-            staticImg.Visibility = Visibility.Collapsed;
-            animImg.Visibility = Visibility.Visible;
-        }
+        if (staticImg is null || animImg is null) return;
+
+        var converter = new ThumbnailPathToImageConverter();
+        animImg.Source = converter.Convert(video.ThumbnailPath, typeof(ImageSource), string.Empty, string.Empty) as ImageSource;
+
+        staticImg.Opacity = 0;
+        animImg.Opacity = 1;
     }
 
-    /// <summary>视频卡片鼠标离开：恢复静态缩略图。</summary>
+    /// <summary>视频卡片鼠标离开：仅对 GIF 缩略图恢复静态层。</summary>
     private void OnVideoCardPointerExited(object sender, PointerRoutedEventArgs e)
     {
         if (sender is not FrameworkElement card) return;
+        if (card.DataContext is not Video video || string.IsNullOrEmpty(video.ThumbnailPath)) return;
+        if (!video.ThumbnailPath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return;
+
         var staticImg = FindChildByTag<Image>(card, "StaticThumb");
         var animImg = FindChildByTag<Image>(card, "AnimatedThumb");
         if (staticImg is not null && animImg is not null)
         {
-            staticImg.Visibility = Visibility.Visible;
-            animImg.Visibility = Visibility.Collapsed;
+            staticImg.Opacity = 1;
+            animImg.Opacity = 0;
         }
     }
 
@@ -405,16 +414,19 @@ public sealed partial class VideoLibraryPage : Page
         return null;
     }
 
-    /// <summary>虚拟化容器复用时重置悬停状态，避免错误显示 GIF 动画。</summary>
+    /// <summary>虚拟化容器复用时重置悬停状态（仅对 GIF 缩略图）。</summary>
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.ItemContainer is not FrameworkElement container) return;
+        if (args.Item is not Video video || string.IsNullOrEmpty(video.ThumbnailPath)) return;
+        if (!video.ThumbnailPath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return;
+
         var staticImg = FindChildByTag<Image>(container, "StaticThumb");
         var animImg = FindChildByTag<Image>(container, "AnimatedThumb");
         if (staticImg is not null && animImg is not null)
         {
-            staticImg.Visibility = Visibility.Visible;
-            animImg.Visibility = Visibility.Collapsed;
+            staticImg.Opacity = 1;
+            animImg.Opacity = 0;
         }
     }
 
