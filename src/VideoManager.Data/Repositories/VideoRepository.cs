@@ -24,6 +24,9 @@ public interface IVideoRepository
 
     /// <summary>仅更新指定视频的缩略图路径字段（用于自定义缩略图场景）。</summary>
     Task UpdateThumbnailPathAsync(long videoId, string? thumbnailPath, CancellationToken ct = default);
+
+    /// <summary>获取所有视频路径（包含已标记不可用的），用于刷新时去重。</summary>
+    Task<IReadOnlyList<string>> GetAllPathsAsync(CancellationToken ct = default);
 }
 
 public class VideoRepository : IVideoRepository
@@ -262,5 +265,14 @@ public class VideoRepository : IVideoRepository
             VideoSortField.FolderPath => asc ? q.OrderBy(v => v.FolderPath) : q.OrderByDescending(v => v.FolderPath),
             _ => q.OrderBy(v => v.FileName)
         };
+    }
+
+    public async Task<IReadOnlyList<string>> GetAllPathsAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.Videos
+            .AsNoTracking()
+            .Select(v => v.Path)
+            .ToListAsync(ct);
     }
 }

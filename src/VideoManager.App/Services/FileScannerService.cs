@@ -262,8 +262,7 @@ public sealed class FileScannerService : IFileScannerService
             var scanRoots = await _scanRootRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
             if (scanRoots.Count > 0)
             {
-                var existingVideos = await _indexingService.GetAllAvailableAsync(cancellationToken).ConfigureAwait(false);
-                var existingPaths = new HashSet<string>(existingVideos.Select(v => v.Path), StringComparer.OrdinalIgnoreCase);
+                var existingPaths = new HashSet<string>(await _indexingService.GetAllPathsAsync(cancellationToken).ConfigureAwait(false), StringComparer.OrdinalIgnoreCase);
 
                 foreach (var root in scanRoots)
                 {

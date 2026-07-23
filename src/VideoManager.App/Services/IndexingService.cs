@@ -78,6 +78,12 @@ public sealed class IndexingService : IIndexingService
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> GetAllPathsAsync(CancellationToken ct = default)
+    {
+        return await _repository.GetAllPathsAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<int> DeleteByIdsAsync(IEnumerable<long> videoIds, CancellationToken ct = default)
     {
         var ids = videoIds.ToList();
