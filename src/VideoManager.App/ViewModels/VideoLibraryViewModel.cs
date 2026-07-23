@@ -8,6 +8,7 @@ using VideoManager.Core.Models;
 using VideoManager.Core.Models.Entities;
 using VideoManager.Core.Models.Enums;
 using VideoManager.Core.Services.Interfaces;
+using VideoManager.Data.Repositories;
 
 namespace VideoManager.App.ViewModels;
 
@@ -22,6 +23,7 @@ public partial class VideoLibraryViewModel : ViewModelBase
     private readonly IFileScannerService _fileScanner;
     private readonly IFileOperationService _fileOperation;
     private readonly IThumbnailService _thumbnailService;
+    private readonly IScanRootRepository _scanRootRepository;
     private readonly IDialogService _dialog;
     private readonly ILogger<VideoLibraryViewModel> _logger;
 
@@ -118,6 +120,15 @@ public partial class VideoLibraryViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsFolderGroupMode))]
     private VideoGroupKind _groupKind = VideoGroupKind.None;
 
+    /// <summary>跨页面实例记住上次的分组模式，从播放器/编辑器返回时恢复。</summary>
+    public static VideoGroupKind LastActiveGroupKind { get; set; } = VideoGroupKind.None;
+
+    /// <summary>跨页面实例记住上次选中的文件夹节点路径（FullPath）。</summary>
+    public static string? LastSelectedFolderPath { get; set; }
+
+    /// <summary>跨页面实例记住用户展开过的文件夹节点路径（FullPath）。</summary>
+    public static HashSet<string> ExpandedFolderPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>是否处于按文件夹分组浏览模式。</summary>
     public bool IsFolderGroupMode => GroupKind == VideoGroupKind.Folder;
 
@@ -157,6 +168,7 @@ public partial class VideoLibraryViewModel : ViewModelBase
         IFileScannerService fileScanner,
         IFileOperationService fileOperation,
         IThumbnailService thumbnailService,
+        IScanRootRepository scanRootRepository,
         IDialogService dialog,
         ILogger<VideoLibraryViewModel> logger)
     {
@@ -166,6 +178,7 @@ public partial class VideoLibraryViewModel : ViewModelBase
         _fileScanner = fileScanner;
         _fileOperation = fileOperation;
         _thumbnailService = thumbnailService;
+        _scanRootRepository = scanRootRepository;
         _dialog = dialog;
         _logger = logger;
 
@@ -202,9 +215,14 @@ public partial class VideoLibraryViewModel : ViewModelBase
         IsLoading = true;
         try
         {
+            // 清除历史选中状态，避免旧的多选数据影响后续操作
+            SelectedVideos.Clear();
+            SelectedVideo = null;
+
             if (groupKind.HasValue)
             {
                 GroupKind = groupKind.Value;
+                LastActiveGroupKind = groupKind.Value;
             }
 
             // 加载扩展名与文件夹
@@ -230,7 +248,7 @@ public partial class VideoLibraryViewModel : ViewModelBase
             // 按文件夹分组模式下构建文件夹树
             if (GroupKind == VideoGroupKind.Folder)
             {
-                BuildFolderTree(folderCounts);
+                BuildFolderTree(folderCounts, LastSelectedFolderPath);
             }
             else
             {
@@ -442,6 +460,9 @@ public partial class VideoLibraryViewModel : ViewModelBase
                 Path = rootPath,
                 Recursive = recursive
             };
+
+            // 将扫描根目录持久化到数据库，供后续刷新发现新文件使用
+            await _scanRootRepository.AddAsync(rootPath, recursive: recursive);
 
             var progress = new Progress<ScanProgress>(p =>
             {
@@ -810,7 +831,7 @@ public partial class VideoLibraryViewModel : ViewModelBase
     }
 
     /// <summary>基于"文件夹路径 → 视频数"映射构建层级树。</summary>
-    private void BuildFolderTree(IReadOnlyDictionary<string, int> folderCounts)
+    private void BuildFolderTree(IReadOnlyDictionary<string, int> folderCounts, string? restorePath = null)
     {
         // 抑制 SelectedFolderNode 程序化赋值时触发的 fire-and-forget SearchAsync，
         // 搜索统一由调用方 LoadAsync 末尾的 await SearchAsync() 触发一次
@@ -909,13 +930,66 @@ public partial class VideoLibraryViewModel : ViewModelBase
             FolderTreeNodes.Add(driveRoot);
         }
 
-        // 默认选中"全部文件夹"（程序化赋值，OnSelectedFolderNodeChanged 会被 _isLoadingFolderTree 抑制）
-        SelectedFolderNode = root;
+        // 恢复用户上次展开过的文件夹节点
+        RestoreExpandedStates(FolderTreeNodes);
+
+        // 选择要显示的节点：有恢复路径时选恢复节点，否则选根
+        FolderTreeNode? targetNode = root;
+        if (!string.IsNullOrEmpty(restorePath))
+        {
+            var found = FindNodeByPath(FolderTreeNodes, restorePath);
+            if (found is not null)
+            {
+                targetNode = found;
+                // 展开祖先节点使得目标节点的 TreeView 容器能被生成
+                ExpandAncestors(FolderTreeNodes, found);
+            }
+        }
+
+        SelectedFolderNode = targetNode;
         }
         finally
         {
             _isLoadingFolderTree = false;
         }
+    }
+
+    /// <summary>在文件夹树中递归查找指定 FullPath 的节点。</summary>
+    private static FolderTreeNode? FindNodeByPath(IEnumerable<FolderTreeNode> nodes, string fullPath)
+    {
+        foreach (var node in nodes)
+        {
+            if (string.Equals(node.FullPath, fullPath, StringComparison.OrdinalIgnoreCase))
+                return node;
+            var found = FindNodeByPath(node.Children, fullPath);
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>递归展开目标节点的所有祖先，确保 TreeView 可以生成其容器并高亮选中。</summary>
+    private static void ExpandAncestors(IEnumerable<FolderTreeNode> nodes, FolderTreeNode target)
+    {
+        foreach (var node in nodes)
+        {
+            if (node == target) return;
+            if (ContainsDescendant(node, target))
+            {
+                node.IsExpanded = true;
+                ExpandAncestors(node.Children, target);
+                return;
+            }
+        }
+    }
+
+    private static bool ContainsDescendant(FolderTreeNode parent, FolderTreeNode target)
+    {
+        foreach (var child in parent.Children)
+        {
+            if (child == target || ContainsDescendant(child, target))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>递归修正树节点视频计数：叶子节点查表得实际视频数，父节点为子节点之和。</summary>
@@ -937,6 +1011,23 @@ public partial class VideoLibraryViewModel : ViewModelBase
         node.VideoCount = count;
     }
 
+    /// <summary>递归恢复文件夹树节点的展开状态。</summary>
+    private static void RestoreExpandedStates(IEnumerable<FolderTreeNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (ExpandedFolderPaths.Contains(node.FullPath))
+            {
+                node.IsExpanded = true;
+            }
+
+            if (node.Children.Count > 0)
+            {
+                RestoreExpandedStates(node.Children);
+            }
+        }
+    }
+
     /// <summary>文件夹树节点选中变更时重新搜索。</summary>
     /// <remarks>
     /// 仅在用户交互（TreeView 选中）时触发；BuildFolderTree 内部程序化赋值时通过
@@ -950,8 +1041,18 @@ public partial class VideoLibraryViewModel : ViewModelBase
             return;
         }
 
-        // fire-and-forget 必须包 try-catch：
-        // 异步 void 风格的异常会冒泡到 AppDomain.UnhandledException 导致进程崩溃
+        LastSelectedFolderPath = value.FullPath;
+
+        // 选中节点时自动展开其所有祖先，确保返回后该节点可见
+        var current = value.FullPath;
+        while (!string.IsNullOrEmpty(current))
+        {
+            ExpandedFolderPaths.Add(current);
+            var parent = System.IO.Path.GetDirectoryName(current);
+            if (parent is null) break;
+            current = parent.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+        }
+
         _ = SearchAsyncSafe();
     }
 
@@ -1029,4 +1130,17 @@ public partial class FolderTreeNode : ObservableObject
     /// <summary>是否已展开。</summary>
     [ObservableProperty]
     private bool _isExpanded;
+
+    /// <summary>展开/折叠状态变更时同步到 ViewModel 的静态记忆集合。</summary>
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            VideoLibraryViewModel.ExpandedFolderPaths.Add(FullPath);
+        }
+        else
+        {
+            VideoLibraryViewModel.ExpandedFolderPaths.Remove(FullPath);
+        }
+    }
 }

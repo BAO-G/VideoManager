@@ -354,4 +354,12 @@ public sealed partial class MainWindow : Window
             .FirstOrDefault(i => (i.Tag as string) == "all");
         _navigation.NavigateTo("library", keyword);
     }
+
+    /// <summary>
+    /// 切换侧栏可见性（播放器沉浸模式调用）。
+    /// </summary>
+    public void SetPaneVisible(bool visible)
+    {
+        RootNav.IsPaneVisible = visible;
+    }
 }

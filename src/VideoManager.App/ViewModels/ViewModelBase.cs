@@ -13,12 +13,6 @@ public abstract class ViewModelBase : ObservableObject
     public bool IsBusy
     {
         get => _isBusy;
-        set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                OnPropertyChanged(nameof(IsBusy));
-            }
-        }
+        set => SetProperty(ref _isBusy, value);
     }
 }

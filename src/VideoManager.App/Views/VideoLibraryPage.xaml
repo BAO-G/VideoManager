@@ -403,9 +403,11 @@
                         BorderBrush="{StaticResource CardBorder}"
                         BorderThickness="0,0,1,0"
                         Padding="8,0">
-                    <TreeView ItemsSource="{x:Bind ViewModel.FolderTreeNodes, Mode=OneWay}"
-                              SelectedItem="{x:Bind ViewModel.SelectedFolderNode, Mode=TwoWay}"
-                              ItemTemplate="{StaticResource FolderTreeTemplate}" />
+                    <TreeView x:Name="FolderTreeView"
+                              ItemsSource="{x:Bind ViewModel.FolderTreeNodes, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.SelectedFolderNode, Mode=OneWay}"
+                              ItemTemplate="{StaticResource FolderTreeTemplate}"
+                              ItemInvoked="OnFolderTreeItemInvoked" />
                 </Border>
 
                 <Grid Grid.Column="1" Padding="8,0,0,0">

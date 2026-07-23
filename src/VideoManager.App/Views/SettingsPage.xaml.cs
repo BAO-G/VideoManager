@@ -28,6 +28,13 @@ public sealed partial class SettingsPage : Page
         await ViewModel.LoadAsync();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        ViewModel.RequestFolderPicker -= OnRequestFolderPicker;
+        ViewModel.RequestFilePicker -= OnRequestFilePicker;
+    }
+
     /// <summary>弹出文件夹选择器：将所选路径返回给 VM。</summary>
     private async Task<string?> OnRequestFolderPicker()
     {

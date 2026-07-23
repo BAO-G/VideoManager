@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using VideoManager.App.Services;
 using VideoManager.Core.Services.Interfaces;
+using VideoManager.Data.Repositories;
 
 namespace VideoManager.App.ViewModels;
 
@@ -12,11 +13,11 @@ namespace VideoManager.App.ViewModels;
 /// </summary>
 public partial class SettingsViewModel : ViewModelBase
 {
-    private readonly IFileScannerService _fileScanner;
     private readonly IThumbnailService _thumbnailService;
     private readonly ISearchService _searchService;
     private readonly IDialogService _dialog;
     private readonly ILocalSettingsService _localSettings;
+    private readonly IScanRootRepository _scanRootRepository;
     private readonly ILogger<SettingsViewModel> _logger;
 
     private const string ExternalPlayerPathKey = "ExternalPlayerPath";
@@ -67,18 +68,18 @@ public partial class SettingsViewModel : ViewModelBase
     private CancellationTokenSource? _rebuildCts;
 
     public SettingsViewModel(
-        IFileScannerService fileScanner,
         IThumbnailService thumbnailService,
         ISearchService searchService,
         IDialogService dialog,
         ILocalSettingsService localSettings,
+        IScanRootRepository scanRootRepository,
         ILogger<SettingsViewModel> logger)
     {
-        _fileScanner = fileScanner;
         _thumbnailService = thumbnailService;
         _searchService = searchService;
         _dialog = dialog;
         _localSettings = localSettings;
+        _scanRootRepository = scanRootRepository;
         _logger = logger;
     }
 
@@ -90,6 +91,13 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
+            // 从数据库加载已保存的扫描根目录
+            var roots = await _scanRootRepository.GetAllAsync();
+            foreach (var root in roots)
+            {
+                ScanRoots.Add(root.Path);
+            }
+
             var path = await _localSettings.ReadAsync<string>(ExternalPlayerPathKey);
             if (!string.IsNullOrWhiteSpace(path))
             {
@@ -148,6 +156,7 @@ public partial class SettingsViewModel : ViewModelBase
         if (!ScanRoots.Contains(path))
         {
             ScanRoots.Add(path);
+            await _scanRootRepository.AddAsync(path);
         }
 
         NewRootPath = string.Empty;
@@ -155,14 +164,13 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>移除指定扫描根目录。</summary>
     [RelayCommand]
-    public Task RemoveScanRootAsync(string path)
+    public async Task RemoveScanRootAsync(string path)
     {
         if (!string.IsNullOrWhiteSpace(path) && ScanRoots.Contains(path))
         {
             ScanRoots.Remove(path);
+            await _scanRootRepository.RemoveAsync(path);
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>触发文件夹选择器（由 View 实现），将结果填入 NewRootPath。</summary>

@@ -36,12 +36,20 @@ public sealed partial class VideoLibraryPage : Page
     {
         base.OnNavigatedTo(e);
 
-        // 关键修复：从 ThumbnailEditorPage 返回时（NavigationMode.Back），
-        // 必须重新调用 SearchAsync 刷新列表，否则 Videos 集合中的 Video 对象
-        // 仍是进入编辑器前的旧实例，无法反映 ThumbnailPath 的最新变化。
+        // 从播放器或编辑器返回时刷新列表，并恢复之前的浏览模式
+        // BuildFolderTree 内部已处理文件夹节点选择、路径记忆和祖先展开
         if (e.NavigationMode == NavigationMode.Back)
         {
-            await ViewModel.SearchAsync();
+            var lastGroup = VideoLibraryViewModel.LastActiveGroupKind;
+            if (lastGroup != VideoGroupKind.None)
+            {
+                await ViewModel.LoadAsync(lastGroup);
+            }
+            else
+            {
+                await ViewModel.SearchAsync();
+            }
+            SyncTreeViewSelection(lastGroup);
             return;
         }
 
@@ -49,6 +57,7 @@ public sealed partial class VideoLibraryPage : Page
         if (e.Parameter is VideoGroupKind groupKind)
         {
             await ViewModel.LoadAsync(groupKind);
+            SyncTreeViewSelection(groupKind);
         }
         // 处理从 MainWindow 搜索框传来的关键词参数
         else if (e.Parameter is string keyword && !string.IsNullOrWhiteSpace(keyword))
@@ -238,9 +247,10 @@ public sealed partial class VideoLibraryPage : Page
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.SelectedVideos.Count == 0)
+        if (SelectVideoFromSender(sender) is Video video)
         {
-            SelectVideoFromSender(sender);
+            ViewModel.SelectedVideos.Clear();
+            ViewModel.SelectedVideos.Add(video);
         }
         await ViewModel.DeleteSelectedAsync();
     }
@@ -428,6 +438,30 @@ public sealed partial class VideoLibraryPage : Page
             staticImg.Opacity = 1;
             animImg.Opacity = 0;
         }
+    }
+
+    /// <summary>文件夹树节点被点击/调用时同步到 ViewModel 并记住路径。</summary>
+    private void OnFolderTreeItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItem is FolderTreeNode node)
+        {
+            ViewModel.SelectedFolderNode = node;
+            VideoLibraryViewModel.LastSelectedFolderPath = node.FullPath;
+        }
+    }
+
+    /// <summary>低优先级强制 TreeView 高亮选中的文件夹节点。容器异步生成后绑定可能滞后。</summary>
+    private void SyncTreeViewSelection(VideoGroupKind groupKind)
+    {
+        if (groupKind != VideoGroupKind.Folder) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (ViewModel.SelectedFolderNode is null) return;
+            FolderTreeView.UpdateLayout();
+            FolderTreeView.SelectedItem = ViewModel.SelectedFolderNode;
+            if (FolderTreeView.ContainerFromItem(ViewModel.SelectedFolderNode) is TreeViewItem container)
+                container.StartBringIntoView();
+        });
     }
 
 }

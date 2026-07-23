@@ -7,6 +7,7 @@ using VideoManager.Core.Models;
 using VideoManager.Core.Models.Entities;
 using VideoManager.Core.Services.Interfaces;
 using VideoManager.Data;
+using VideoManager.Data.Repositories;
 
 namespace VideoManager.App.Services;
 
@@ -21,17 +22,20 @@ public sealed class FileScannerService : IFileScannerService
     private readonly IIndexingService _indexingService;
     private readonly IMetadataService _metadataService;
     private readonly IThumbnailService _thumbnailService;
+    private readonly IScanRootRepository _scanRootRepository;
     private readonly ILogger<FileScannerService> _logger;
 
     public FileScannerService(
         IIndexingService indexingService,
         IMetadataService metadataService,
         IThumbnailService thumbnailService,
+        IScanRootRepository scanRootRepository,
         ILogger<FileScannerService> logger)
     {
         _indexingService = indexingService;
         _metadataService = metadataService;
         _thumbnailService = thumbnailService;
+        _scanRootRepository = scanRootRepository;
         _logger = logger;
 
         CleanupPendingThumbnailDeletions();
@@ -250,7 +254,53 @@ public sealed class FileScannerService : IFileScannerService
         int updated = 0;
         int missing = 0;
         int failed = 0;
+        int discoveredNew = 0;
 
+        // Phase 1: 在所有已扫描的根目录中发现并索引新文件
+        try
+        {
+            var scanRoots = await _scanRootRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            if (scanRoots.Count > 0)
+            {
+                var existingVideos = await _indexingService.GetAllAvailableAsync(cancellationToken).ConfigureAwait(false);
+                var existingPaths = new HashSet<string>(existingVideos.Select(v => v.Path), StringComparer.OrdinalIgnoreCase);
+
+                foreach (var root in scanRoots)
+                {
+                    if (!Directory.Exists(root.Path))
+                    {
+                        _logger.LogDebug("刷新阶段跳过不存在的扫描根目录：{Path}", root.Path);
+                        continue;
+                    }
+
+                    await foreach (var path in EnumerateVideoFilesAsync(root.Path, root.Recursive, cancellationToken).ConfigureAwait(false))
+                    {
+                        if (existingPaths.Contains(path))
+                            continue;
+
+                        if (await TryIndexSingleFileAsync(path, cancellationToken).ConfigureAwait(false))
+                        {
+                            discoveredNew++;
+                        }
+                        else
+                        {
+                            failed++;
+                        }
+                    }
+                }
+
+                if (discoveredNew > 0)
+                {
+                    _logger.LogInformation("刷新阶段发现并索引 {Count} 个新视频", discoveredNew);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "刷新阶段发现新文件时出错，继续执行后续更新流程");
+        }
+
+        // Phase 2: 全量刷新已有记录
         _logger.LogInformation("开始全量刷新视频库");
 
         var videos = await _indexingService.GetAllAvailableAsync(cancellationToken).ConfigureAwait(false);
@@ -275,7 +325,8 @@ public sealed class FileScannerService : IFileScannerService
                 {
                     missing++;
                     missingIds.Add(video.Id);
-                    await DeleteThumbnailFileAsync(video.ThumbnailPath).ConfigureAwait(false);
+                    // 清理所有关联缩略图（默认缩略图、自定义 JPG/GIF 及 GIF 伴生静态 JPG）
+                    await _thumbnailService.InvalidateAsync(video.Path, cancellationToken).ConfigureAwait(false);
                     _logger.LogDebug("刷新发现文件已不存在：{Path}", path);
                     continue;
                 }
@@ -375,8 +426,8 @@ public sealed class FileScannerService : IFileScannerService
 
         var finishedAt = DateTimeOffset.UtcNow;
         _logger.LogInformation(
-            "全量刷新完成：总计 {Total}，更新 {Updated}，失效 {Missing}，失败 {Failed}，耗时 {Elapsed}",
-            total, updated, missing, failed, finishedAt - startedAt);
+            "全量刷新完成：总计 {Total}，新发现 {New}，更新 {Updated}，失效 {Missing}，失败 {Failed}，耗时 {Elapsed}",
+            total, discoveredNew, updated, missing, failed, finishedAt - startedAt);
 
         return new RefreshResult
         {

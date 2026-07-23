@@ -12,8 +12,6 @@ namespace VideoManager.App.ViewModels;
 /// </summary>
 public partial class PlayerViewModel : ViewModelBase
 {
-    private readonly IFileOperationService _fileOperation;
-    private readonly IDialogService _dialog;
     private readonly ILogger<PlayerViewModel> _logger;
 
     /// <summary>当前播放视频（变更后触发 VideoChanged 事件）。</summary>
@@ -62,13 +60,8 @@ public partial class PlayerViewModel : ViewModelBase
     /// <param name="resumePositionSeconds">若 &gt;= 0，则刷新操作完成后跳转到该位置（保留播放进度记忆）。</param>
     public event Action<Video, double>? VideoChanged;
 
-    public PlayerViewModel(
-        IFileOperationService fileOperation,
-        IDialogService dialog,
-        ILogger<PlayerViewModel> logger)
+    public PlayerViewModel(ILogger<PlayerViewModel> logger)
     {
-        _fileOperation = fileOperation;
-        _dialog = dialog;
         _logger = logger;
     }
 

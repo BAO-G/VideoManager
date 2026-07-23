@@ -10,19 +10,23 @@
     Background="#000000">
 
     <Page.Resources>
-        <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
-        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
-        <conv:TimeSpanToStringConverter x:Key="TimeSpanToString" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Themes/PlayerStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
+            <conv:TimeSpanToStringConverter x:Key="TimeSpanToString" />
+        </ResourceDictionary>
     </Page.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid" PointerMoved="OnRootPointerMoved">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Video surface -->
-        <Grid Grid.Row="0">
+        <Grid Grid.Row="0" DoubleTapped="OnVideoSurfaceDoubleTapped">
             <MediaPlayerElement x:Name="PlayerElement"
                                 Stretch="Uniform"
                                 HorizontalAlignment="Stretch"
@@ -41,72 +45,27 @@
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
                     <ProgressRing IsActive="True" Width="48" Height="48"
                                   Foreground="{StaticResource PrimaryBrush}" />
-                    <TextBlock Text="Reloading..."
+                    <TextBlock Text="正在重新加载..."
                                Foreground="#FFFFFF" FontSize="14"
                                HorizontalAlignment="Center" />
                 </StackPanel>
             </Grid>
         </Grid>
 
-        <!-- Control bar -->
-        <Border Grid.Row="1"
-                Background="{StaticResource CardBackground}"
-                BorderBrush="{StaticResource CardBorder}"
-                BorderThickness="0,1,0,0">
-            <Grid Padding="16,10">
+        <!-- Overlay control bar (cinema mode: auto-hide) -->
+        <Border x:Name="ControlOverlay"
+                VerticalAlignment="Bottom"
+                Background="#99000000"
+                Opacity="1">
+            <Grid Padding="11,4">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                        <Button Style="{StaticResource GhostButtonStyle}"
-                                Click="OnBackClick"
-                                ToolTipService.ToolTip="返回库">
-                            <SymbolIcon Symbol="Back" />
-                        </Button>
-                        <TextBlock Text="{x:Bind ViewModel.VideoTitle, Mode=OneWay}"
-                                   FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{StaticResource OnSurfaceBrush}"
-                                   VerticalAlignment="Center"
-                                   MaxWidth="500"
-                                   TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <Button Style="{StaticResource GhostButtonStyle}"
-                                Command="{x:Bind ViewModel.RefreshVideoCommand}"
-                                ToolTipService.ToolTip="重新加载视频">
-                            <SymbolIcon Symbol="Refresh" />
-                        </Button>
-                        <Button Style="{StaticResource GhostButtonStyle}"
-                                Command="{x:Bind ViewModel.ToggleMuteCommand}"
-                                ToolTipService.ToolTip="静音/取消静音">
-                            <SymbolIcon Symbol="Mute" />
-                        </Button>
-                        <Slider x:Name="VolumeSlider"
-                                Minimum="0" Maximum="1" StepFrequency="0.05"
-                                Width="100"
-                                Value="{x:Bind ViewModel.Volume, Mode=TwoWay}" />
-                        <ComboBox x:Name="RateComboBox"
-                                  MinWidth="72"
-                                  SelectionChanged="OnRateChanged">
-                            <ComboBoxItem Content="0.5x" Tag="0.5" />
-                            <ComboBoxItem Content="1x" Tag="1" />
-                            <ComboBoxItem Content="1.25x" Tag="1.25" />
-                            <ComboBoxItem Content="1.5x" Tag="1.5" />
-                            <ComboBoxItem Content="2x" Tag="2" />
-                        </ComboBox>
-                    </StackPanel>
-                </Grid>
-
-                <Grid Grid.Row="1">
+                <!-- Row 1: Progress bar -->
+                <Grid Grid.Row="0" Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -114,23 +73,125 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
                                Text="{x:Bind ViewModel.PositionSeconds, Mode=OneWay, Converter={StaticResource TimeSpanToString}}"
-                               FontSize="12" FontFamily="{StaticResource MonoFontFamily}"
-                               Foreground="{StaticResource OnSurfaceSecondaryBrush}"
+                               FontSize="11" FontFamily="{StaticResource MonoFontFamily}"
+                               Foreground="#B0FFFFFF"
                                VerticalAlignment="Center" MinWidth="52" />
                     <Slider Grid.Column="1"
                             x:Name="PositionSlider"
+                            Style="{StaticResource PlayerSliderStyle}"
                             Minimum="0"
                             Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
                             Value="{x:Bind ViewModel.PositionSeconds, Mode=TwoWay}"
                             StepFrequency="1"
                             ThumbToolTipValueConverter="{StaticResource TimeSpanToString}"
                             ManipulationCompleted="OnPositionManipulationCompleted"
-                            Margin="12,0" />
+                            Margin="10,0">
+                        <Slider.Resources>
+                            <x:Double x:Key="SliderHorizontalHeight">28</x:Double>
+                            <x:Double x:Key="SliderTrackThemeHeight">3</x:Double>
+                            <x:Double x:Key="SliderThumbWidth">12</x:Double>
+                            <x:Double x:Key="SliderThumbHeight">12</x:Double>
+                        </Slider.Resources>
+                    </Slider>
                     <TextBlock Grid.Column="2"
                                Text="{x:Bind ViewModel.DurationSeconds, Mode=OneWay, Converter={StaticResource TimeSpanToString}}"
-                               FontSize="12" FontFamily="{StaticResource MonoFontFamily}"
-                               Foreground="{StaticResource OnSurfaceSecondaryBrush}"
+                               FontSize="11" FontFamily="{StaticResource MonoFontFamily}"
+                               Foreground="#B0FFFFFF"
                                VerticalAlignment="Center" MinWidth="52" />
+                </Grid>
+
+                <!-- Row 2: Transport controls (centered) -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal"
+                            HorizontalAlignment="Center" Spacing="4" Margin="0,2">
+                    <Button Style="{StaticResource TransportButtonStyle}"
+                            Command="{x:Bind ViewModel.SkipBackwardCommand}"
+                            ToolTipService.ToolTip="后退 10s">
+                        <SymbolIcon Symbol="Previous" />
+                    </Button>
+                    <Button Style="{StaticResource PlayPauseButtonStyle}"
+                            Command="{x:Bind ViewModel.PlayCommand}"
+                            ToolTipService.ToolTip="播放"
+                            Visibility="{x:Bind ViewModel.IsPlaying, Mode=OneWay, Converter={StaticResource InverseBoolToVis}}">
+                        <SymbolIcon Symbol="Play" />
+                    </Button>
+                    <Button Style="{StaticResource PlayPauseButtonStyle}"
+                            Command="{x:Bind ViewModel.PauseCommand}"
+                            ToolTipService.ToolTip="暂停"
+                            Visibility="{x:Bind ViewModel.IsPlaying, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <SymbolIcon Symbol="Pause" />
+                    </Button>
+                    <Button Style="{StaticResource TransportButtonStyle}"
+                            Command="{x:Bind ViewModel.StopCommand}"
+                            ToolTipService.ToolTip="停止">
+                        <SymbolIcon Symbol="Stop" />
+                    </Button>
+                    <Button Style="{StaticResource TransportButtonStyle}"
+                            Command="{x:Bind ViewModel.SkipForwardCommand}"
+                            ToolTipService.ToolTip="前进 10s">
+                        <SymbolIcon Symbol="Next" />
+                    </Button>
+                </StackPanel>
+
+                <!-- Row 3: Title + right-side controls -->
+                <Grid Grid.Row="2" Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Click="OnBackClick"
+                                ToolTipService.ToolTip="返回库">
+                            <SymbolIcon Symbol="Back" />
+                        </Button>
+                        <TextBlock Text="{x:Bind ViewModel.VideoTitle, Mode=OneWay}"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="#B0FFFFFF"
+                                   VerticalAlignment="Center"
+                                   MaxWidth="360"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Command="{x:Bind ViewModel.RefreshVideoCommand}"
+                                ToolTipService.ToolTip="重新加载视频">
+                            <SymbolIcon Symbol="Refresh" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Command="{x:Bind ViewModel.ToggleMuteCommand}"
+                                ToolTipService.ToolTip="静音/取消静音">
+                            <SymbolIcon Symbol="Mute" />
+                        </Button>
+                        <Slider x:Name="VolumeSlider"
+                                Style="{StaticResource PlayerSliderStyle}"
+                                Minimum="0" Maximum="1" StepFrequency="0.05"
+                                Width="90"
+                                Value="{x:Bind ViewModel.Volume, Mode=TwoWay}">
+                            <Slider.Resources>
+                                <x:Double x:Key="SliderHorizontalHeight">28</x:Double>
+                                <x:Double x:Key="SliderTrackThemeHeight">3</x:Double>
+                                <x:Double x:Key="SliderThumbWidth">12</x:Double>
+                                <x:Double x:Key="SliderThumbHeight">12</x:Double>
+                            </Slider.Resources>
+                        </Slider>
+                        <ComboBox x:Name="RateComboBox"
+                                  MinWidth="65"
+                                  VerticalAlignment="Center"
+                                  SelectionChanged="OnRateChanged">
+                            <ComboBoxItem Content="0.5x" Tag="0.5" />
+                            <ComboBoxItem Content="1x" Tag="1" />
+                            <ComboBoxItem Content="1.25x" Tag="1.25" />
+                            <ComboBoxItem Content="1.5x" Tag="1.5" />
+                            <ComboBoxItem Content="2x" Tag="2" />
+                        </ComboBox>
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Click="OnCinemaModeToggle"
+                                ToolTipService.ToolTip="影院模式（隐藏侧栏）">
+                            <SymbolIcon Symbol="FullScreen" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Grid>
         </Border>

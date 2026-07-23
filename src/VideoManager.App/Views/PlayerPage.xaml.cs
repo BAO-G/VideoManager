@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -13,12 +16,8 @@ using Windows.Storage;
 
 namespace VideoManager.App.Views;
 
-/// <summary>
-/// 视频播放页面：托管 MediaPlayerElement，订阅 VM 事件驱动播放。
-/// </summary>
 public sealed partial class PlayerPage : Page
 {
-    /// <summary>页面视图模型实例。</summary>
     public PlayerViewModel ViewModel { get; } =
         App.Services.GetRequiredService<PlayerViewModel>();
 
@@ -28,17 +27,27 @@ public sealed partial class PlayerPage : Page
     private bool _isInternalSeek;
     private bool _mediaPlayerAttached;
     private double? _pendingResumePosition;
+    private bool _isCinemaMode;
+    private bool _isPlaying;
+    private DispatcherQueueTimer? _hideControlsTimer;
+    private CancellationTokenSource? _hideControlsCts;
+
+    /// <summary>跨会话记住每个视频的播放进度。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double>
+        PlaybackPositions = new();
+
+    /// <summary>全局音量（所有视频共享）。</summary>
+    private static double _globalVolume = 0.8;
 
     public PlayerPage()
     {
         InitializeComponent();
-
-        // 关键修复：MediaPlayerElement.MediaPlayer 默认为 null，必须显式创建实例。
-        // 在 InitializeComponent 后立即设置，确保后续事件处理能拿到 player。
         PlayerElement.SetMediaPlayer(new MediaPlayer());
 
+        ViewModel.Volume = _globalVolume;
         ViewModel.VideoChanged += OnVideoChanged;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ControlOverlay.PointerEntered += OnControlOverlayPointerEntered;
         Loaded += OnPageLoaded;
         Unloaded += OnPageUnloaded;
     }
@@ -49,7 +58,16 @@ public sealed partial class PlayerPage : Page
 
         if (e.Parameter is Video video)
         {
-            ViewModel.LoadVideo(video);
+            ViewModel.Volume = _globalVolume;
+            if (PlaybackPositions.TryGetValue(video.Path, out var pos))
+            {
+                ViewModel.LoadVideo(video);
+                _pendingResumePosition = pos;
+            }
+            else
+            {
+                ViewModel.LoadVideo(video);
+            }
         }
     }
 
@@ -57,7 +75,15 @@ public sealed partial class PlayerPage : Page
     {
         base.OnNavigatedFrom(e);
 
-        // 离开页面时停止播放并清理事件订阅，避免 MediaPlayer 后台继续占用资源
+        var video = ViewModel.CurrentVideo;
+        if (video is not null && ViewModel.PositionSeconds > 0)
+        {
+            PlaybackPositions[video.Path] = ViewModel.PositionSeconds;
+        }
+        _globalVolume = ViewModel.Volume;
+
+        DisableCinemaMode();
+
         ViewModel.VideoChanged -= OnVideoChanged;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
@@ -88,17 +114,14 @@ public sealed partial class PlayerPage : Page
 
     private void OnPageUnloaded(object sender, RoutedEventArgs e)
     {
-        // 兜底：Unloaded 时再次清理，防止 OnNavigatedFrom 未触发
         DetachMediaPlayerHandlers();
     }
 
+    // ─── MediaPlayer event wiring ───
+
     private void AttachMediaPlayerHandlers()
     {
-        if (PlayerElement.MediaPlayer is not { } player || _mediaPlayerAttached)
-        {
-            return;
-        }
-
+        if (PlayerElement.MediaPlayer is not { } player || _mediaPlayerAttached) return;
         player.PlaybackSession.PositionChanged += OnMediaPlayerPositionChanged;
         player.MediaOpened += OnMediaOpened;
         _mediaPlayerAttached = true;
@@ -106,30 +129,20 @@ public sealed partial class PlayerPage : Page
 
     private void DetachMediaPlayerHandlers()
     {
-        if (PlayerElement.MediaPlayer is not { } player || !_mediaPlayerAttached)
-        {
-            return;
-        }
-
+        if (PlayerElement.MediaPlayer is not { } player || !_mediaPlayerAttached) return;
         player.PlaybackSession.PositionChanged -= OnMediaPlayerPositionChanged;
         player.MediaOpened -= OnMediaOpened;
         _mediaPlayerAttached = false;
     }
 
-    /// <summary>VM 通知视频源变更：创建 MediaSource 并设置给 PlayerElement。</summary>
-    /// <param name="video">要加载的视频。</param>
-    /// <param name="resumePositionSeconds">若 &gt;= 0，则加载完成后跳转到该位置（保留播放进度）。</param>
+    // ─── Video source loading ───
+
     private async void OnVideoChanged(Video video, double resumePositionSeconds)
     {
-        if (PlayerElement.MediaPlayer is not { } player)
-        {
-            _logger.LogWarning("MediaPlayer 未初始化，无法加载视频：{Path}", video.Path);
-            return;
-        }
+        if (PlayerElement.MediaPlayer is not { } player) return;
 
         try
         {
-            // 优先使用 StorageFile 加载，避免 MSIX 沙箱下 Uri 访问受限
             MediaSource? source = null;
             try
             {
@@ -142,25 +155,17 @@ public sealed partial class PlayerPage : Page
                 source = MediaSource.CreateFromUri(new Uri(video.Path, UriKind.Absolute));
             }
 
-            // 关键：先暂停并清除旧源，避免 MediaPlayer 状态混乱
             player.Pause();
             player.Source = source;
             player.Volume = ViewModel.Volume;
             player.PlaybackRate = ViewModel.PlaybackRate;
 
-            // 若指定了 resumePosition，等待 MediaOpened 后跳转
             if (resumePositionSeconds >= 0)
-            {
                 _pendingResumePosition = resumePositionSeconds;
-            }
 
-            // 若之前在播放或刷新操作要求恢复播放，调用 Play
             if (ViewModel.IsPlaying)
-            {
                 player.Play();
-            }
 
-            // 刷新完成：清除刷新状态
             ViewModel.IsRefreshing = false;
         }
         catch (Exception ex)
@@ -170,148 +175,220 @@ public sealed partial class PlayerPage : Page
         }
     }
 
-    /// <summary>VM 属性变化时同步到 MediaPlayer。</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (PlayerElement.MediaPlayer is not { } player)
-        {
-            return;
-        }
+        if (PlayerElement.MediaPlayer is not { } player) return;
 
         switch (e.PropertyName)
         {
             case nameof(PlayerViewModel.IsPlaying):
-                if (ViewModel.IsPlaying)
-                {
-                    player.Play();
-                }
-                else
-                {
-                    player.Pause();
-                }
+                _isPlaying = ViewModel.IsPlaying;
+                if (_isPlaying) { player.Play(); StartHideTimer(); }
+                else { player.Pause(); StopHideTimer(); ShowControls(); }
                 break;
-
             case nameof(PlayerViewModel.Volume):
+                _globalVolume = ViewModel.Volume;
                 player.Volume = ViewModel.Volume;
                 break;
-
             case nameof(PlayerViewModel.PlaybackRate):
                 player.PlaybackRate = ViewModel.PlaybackRate;
                 UpdateRateComboBox();
                 break;
-
             case nameof(PlayerViewModel.PositionSeconds) when !_isInternalSeek:
                 _isInternalSeek = true;
-                try
-                {
-                    player.PlaybackSession.Position = TimeSpan.FromSeconds(ViewModel.PositionSeconds);
-                }
-                finally
-                {
-                    _isInternalSeek = false;
-                }
+                try { player.PlaybackSession.Position = TimeSpan.FromSeconds(ViewModel.PositionSeconds); }
+                finally { _isInternalSeek = false; }
                 break;
         }
     }
 
-    /// <summary>MediaPlayer 媒体打开后：同步总时长，并应用待恢复的播放位置。</summary>
+    // ─── MediaPlayer callbacks ───
+
     private void OnMediaOpened(MediaPlayer sender, object args)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
             var session = sender.PlaybackSession;
-            if (session is null)
-            {
-                return;
-            }
+            if (session is null) return;
+            if (session.NaturalDuration is { } d && d.TotalSeconds > 0)
+                ViewModel.DurationSeconds = d.TotalSeconds;
 
-            if (session.NaturalDuration is { } duration && duration.TotalSeconds > 0)
-            {
-                ViewModel.DurationSeconds = duration.TotalSeconds;
-            }
-
-            // 应用待恢复的播放位置（刷新场景：保留进度记忆）
             if (_pendingResumePosition.HasValue && _pendingResumePosition.Value >= 0)
             {
                 var pos = _pendingResumePosition.Value;
                 if (ViewModel.DurationSeconds > 0 && pos >= ViewModel.DurationSeconds)
-                {
                     pos = Math.Max(0, ViewModel.DurationSeconds - 0.5);
-                }
-
                 try
                 {
                     _isInternalSeek = true;
                     session.Position = TimeSpan.FromSeconds(pos);
                     ViewModel.PositionSeconds = pos;
                 }
-                finally
-                {
-                    _isInternalSeek = false;
-                }
-
+                finally { _isInternalSeek = false; }
                 _pendingResumePosition = null;
             }
         });
     }
 
-    /// <summary>MediaPlayer 位置变化时反向同步到 VM。</summary>
     private void OnMediaPlayerPositionChanged(MediaPlaybackSession sender, object args)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_isInternalSeek)
-            {
-                return;
-            }
-
+            if (_isInternalSeek) return;
             _isInternalSeek = true;
-            try
-            {
-                ViewModel.PositionSeconds = sender.Position.TotalSeconds;
-            }
-            finally
-            {
-                _isInternalSeek = false;
-            }
+            try { ViewModel.PositionSeconds = sender.Position.TotalSeconds; }
+            finally { _isInternalSeek = false; }
         });
     }
 
-    /// <summary>用户拖动进度条后通知 VM 进行 Seek。</summary>
     private void OnPositionManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
     {
         ViewModel.SeekCommand.Execute(ViewModel.PositionSeconds);
     }
 
-    /// <summary>倍速下拉变更：更新 VM.PlaybackRate。</summary>
     private void OnRateChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (RateComboBox.SelectedValue is string valueStr
-            && double.TryParse(valueStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var rate))
-        {
-            ViewModel.PlaybackRate = rate;
-        }
+        if (RateComboBox.SelectedValue is string s
+            && double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var r))
+            ViewModel.PlaybackRate = r;
     }
 
-    /// <summary>同步倍速下拉选中项。</summary>
     private void UpdateRateComboBox()
     {
         var target = ViewModel.PlaybackRate.ToString("0.##", CultureInfo.InvariantCulture);
         foreach (var item in RateComboBox.Items.OfType<ComboBoxItem>())
-        {
-            if (item.Tag is string tag && string.Equals(tag, target, StringComparison.OrdinalIgnoreCase))
-            {
-                RateComboBox.SelectedItem = item;
-                return;
-            }
-        }
+            if (item.Tag is string t && string.Equals(t, target, StringComparison.OrdinalIgnoreCase))
+                { RateComboBox.SelectedItem = item; return; }
     }
+
+    // ─── Navigation ───
 
     private void OnBackClick(object sender, RoutedEventArgs e)
     {
-        if (Frame.CanGoBack)
+        if (Frame.CanGoBack) Frame.GoBack();
+    }
+
+    // ─── Cinema mode (embedded fullscreen) ───
+
+    private void OnVideoSurfaceDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        OnCinemaModeToggle(sender, e);
+    }
+
+    private void OnCinemaModeToggle(object sender, RoutedEventArgs e)
+    {
+        _isCinemaMode = !_isCinemaMode;
+        if (_isCinemaMode) EnableCinemaMode(); else DisableCinemaMode();
+    }
+
+    private void EnableCinemaMode()
+    {
+        App.MainWindow?.SetPaneVisible(false);
+        StartHideTimer();
+    }
+
+    private void DisableCinemaMode()
+    {
+        _isCinemaMode = false;
+        App.MainWindow?.SetPaneVisible(true);
+        StopHideTimer();
+        ShowControls();
+    }
+
+    private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        ShowControlsAnimated();
+        ResetHideTimer();
+    }
+
+    // ─── Control overlay auto-hide helpers ───
+
+    private void ShowControls()
+    {
+        ControlOverlay.Opacity = 1;
+    }
+
+    private async void HideControlsAnimated()
+    {
+        if (_isCinemaMode || !_isPlaying) return;
+        _hideControlsCts?.Cancel();
+        _hideControlsCts = new CancellationTokenSource();
+        var token = _hideControlsCts.Token;
+        try
         {
-            Frame.GoBack();
+            var steps = 10;
+            var stepDelay = 30;
+            var startOpacity = ControlOverlay.Opacity;
+            for (int i = 0; i < steps; i++)
+            {
+                if (token.IsCancellationRequested) return;
+                ControlOverlay.Opacity = startOpacity * (1.0 - (double)(i + 1) / steps);
+                await Task.Delay(stepDelay, token);
+            }
+            ControlOverlay.Opacity = 0;
         }
+        catch (OperationCanceledException) { }
+    }
+
+    private async void ShowControlsAnimated()
+    {
+        _hideControlsCts?.Cancel();
+        _hideControlsCts = new CancellationTokenSource();
+        var token = _hideControlsCts.Token;
+        try
+        {
+            var steps = 5;
+            var stepDelay = 30;
+            var startOpacity = ControlOverlay.Opacity;
+            for (int i = 0; i < steps; i++)
+            {
+                if (token.IsCancellationRequested) return;
+                ControlOverlay.Opacity = startOpacity + (1.0 - startOpacity) * (double)(i + 1) / steps;
+                await Task.Delay(stepDelay, token);
+            }
+            ControlOverlay.Opacity = 1;
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void ResetHideTimer()
+    {
+        _hideControlsTimer?.Stop();
+        if (_hideControlsTimer is null)
+        {
+            _hideControlsTimer = DispatcherQueue.CreateTimer();
+            _hideControlsTimer.Tick += OnHideTimerTick;
+        }
+        _hideControlsTimer.Interval = _isCinemaMode ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(2);
+        _hideControlsTimer.Start();
+    }
+
+    private void OnHideTimerTick(object? sender, object e)
+    {
+        _hideControlsTimer?.Stop();
+        if (_isCinemaMode)
+        {
+            ControlOverlay.Opacity = 0;
+        }
+        else
+        {
+            HideControlsAnimated();
+        }
+    }
+
+    private void StartHideTimer()
+    {
+        ResetHideTimer();
+    }
+
+    private void StopHideTimer()
+    {
+        _hideControlsTimer?.Stop();
+    }
+
+    private void OnControlOverlayPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        ShowControlsAnimated();
+        ResetHideTimer();
     }
 }
